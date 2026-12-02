@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- NetraAI favicon (the icon you picked from logo option 3):
+       a white "n" and stem hanging from the shirorekha bar, with the teal
+       iris dot on the bar, on a navy rounded square.
+       Next.js picks up app/icon.svg automatically as the browser-tab icon. -->
+  <rect width="64" height="64" rx="14" fill="#0E1630"/>
+  <g transform="translate(4 4) scale(0.875)">
+    <rect x="6" y="14" width="52" height="8" fill="#FFFFFF"/>
+    <rect x="38" y="22" width="8" height="30" fill="#FFFFFF"/>
+    <path d="M14 22 v30 M14 30 q12 -6 18 4 v18" fill="none" stroke="#FFFFFF" stroke-width="8"/>
+    <circle cx="12" cy="12" r="9" fill="#2BB3AC" stroke="#0E1630" stroke-width="3"/>
+  </g>
+</svg>

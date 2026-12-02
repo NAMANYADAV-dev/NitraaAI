@@ -1,0 +1,17 @@
+# Files Docker must NOT copy into the image.
+# Keeps the image small, and keeps secrets and local junk out of it.
+
+# Local Python environment (the image builds its own)
+.venv/
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets: NEVER bake the .env file into an image. Set the values on the
+# host instead (Hugging Face "Secrets", Render "Environment", ...).
+.env
+
+# Tests are not needed to run the server
+tests/

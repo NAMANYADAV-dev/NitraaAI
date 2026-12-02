@@ -1,0 +1,76 @@
+"""
+analysis.py  -  the COMBINED result for one analysed image.
+
+WHAT IT DOES:
+    Defines `AnalysisResult`: the single object the backend sends back
+    after analysing an image. It holds:
+        - basic file info          (FileInfo)
+        - every finding from every tool   (list of Finding, see finding.py)
+        - one overall risk score   (0-100)
+        - one overall verdict      (Verdict)
+
+HOW IT IS USED:
+    POST /api/analyze  ->  returns an AnalysisResult
+    The frontend dashboard shows it; the PDF report prints it.
+
+NOTE:
+    The risk score and verdict are NOT calculated here. This file only
+    describes their shape. A later file (services/scoring.py) will fill
+    them in from the findings.
+"""
+
+from datetime import datetime, timezone
+from enum import Enum
+
+from pydantic import BaseModel, Field
+
+from app.schemas.finding import Finding
+
+
+class Verdict(str, Enum):
+    """The overall conclusion shown to the user as one big label."""
+
+    # No analysis tool has looked at the image yet, so we can say NOTHING
+    # about it. This is the default, so an unchecked image is never shown
+    # as "authentic" by mistake (that would be a false all-clear).
+    UNCHECKED = "unchecked"
+    AUTHENTIC = "authentic"      # tools ran and found no signs of editing or hidden data
+    SUSPICIOUS = "suspicious"    # some oddities, needs a closer look
+    MANIPULATED = "manipulated"  # strong signs the image was edited
+    MALICIOUS = "malicious"      # contains hidden code / dangerous payload
+
+
+class FileInfo(BaseModel):
+    """Basic facts about the uploaded file."""
+
+    filename: str                # name given by the user (untrusted text!)
+    size_bytes: int              # file size in bytes
+    mime_type: str               # REAL type from magic bytes, e.g. "image/jpeg"
+    format: str | None = None    # image format from Pillow, e.g. "JPEG", "PNG"
+    width: int | None = None     # in pixels (None if it could not be read)
+    height: int | None = None
+    sha256: str                  # unique fingerprint of the file; also used
+                                 # as the cache key so the same image is not
+                                 # analysed (and API-billed) twice
+
+
+class AnalysisResult(BaseModel):
+    """Everything we found out about one image."""
+
+    file: FileInfo
+
+    # All findings from all tools, in one list. Starts empty; each tool
+    # adds its own. `default_factory=list` gives every result a NEW empty
+    # list (a shared default list would leak data between results).
+    findings: list[Finding] = Field(default_factory=list)
+
+    # Overall risk: 0 = nothing suspicious ... 100 = very dangerous.
+    # `ge`/`le` make Pydantic reject numbers outside 0-100.
+    risk_score: int = Field(default=0, ge=0, le=100)
+
+    # Overall label that matches the score.
+    # Starts as "unchecked"; the scoring engine (later) sets the real verdict.
+    verdict: Verdict = Verdict.UNCHECKED
+
+    # When the analysis ran, in UTC. Used in the PDF report as the timestamp.
+    analyzed_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

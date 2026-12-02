@@ -1,0 +1,27 @@
+# =====================================================================
+# docker-compose.yml  -  run the backend in Docker with ONE command.
+#
+# WHAT IT DOES:
+#   Builds backend/Dockerfile and starts it, reachable at
+#   http://localhost:8000 (inside the container it listens on 7860).
+#   The frontend still runs with `npm run dev` in /frontend.
+#
+# USE (from the project root):
+#   docker compose up --build      start (Ctrl+C to stop)
+#   docker compose down            remove the stopped container
+#
+# Later phases add more services here (Redis for background jobs,
+# Postgres for saved cases).
+# =====================================================================
+
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8000:7860"  # your PC's port 8000 -> the container's port 7860
+    environment:
+      # Allow the local frontend to call it. Add your Vercel address when deployed.
+      ALLOWED_ORIGINS: "http://localhost:3000"
+      # Keep the /docs page on while developing locally.
+      APP_ENV: "development"
+    restart: unless-stopped

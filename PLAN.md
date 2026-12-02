@@ -1,0 +1,284 @@
+# NetraAI — Project Plan
+
+An image forensics and cybersecurity intelligence web app. It does everything FotoForensics does, plus more:
+AI-image detection, steganography checks, hidden-payload detection, copy-move detection and exportable case reports.
+
+---
+
+## 1. What FotoForensics gives you (the baseline we must match)
+
+| Tool | What it shows |
+|---|---|
+| Error Level Analysis (ELA) | Re-saves the JPEG at a known quality and shows the difference. Edited areas often stand out. |
+| Metadata | EXIF, XMP, IPTC, MakerNotes: camera, software, dates, GPS. |
+| JPEG % estimate | Guesses the quality the image was last saved at, from its quantization tables. |
+| Hidden pixels | Shows colour data hidden under fully transparent (alpha) pixels. |
+| ICC+ | Colour-profile info, which often reveals the editing software. |
+| Digest | File hashes (MD5, SHA-1, SHA-256), size, dimensions. |
+| Strings | Readable text found inside the raw file bytes. |
+
+## 2. What we add on top (why ours is better)
+
+### Image forensics
+- **Noise analysis**: edited or pasted areas often have different noise.
+- **Copy-move (clone) detection**: finds regions copied inside the same image.
+- **Luminance gradient and PCA views**: show lighting and colour inconsistencies.
+- **JPEG ghosts and double-compression check**: shows whether the image was saved as JPEG more than once.
+- **Thumbnail mismatch**: compares the embedded EXIF thumbnail with the real image. If they differ, the image was edited after it was taken.
+- **Histogram and channel views**: R/G/B/luminance histograms, single-channel views and a magnifier.
+
+### AI and authenticity
+- **AI-generated image detection**: an ML model run in the browser (ONNX).
+- **C2PA / Content Credentials**: reads signed provenance data (used by Adobe, OpenAI, Google and camera makers).
+- **AI-tool metadata signatures**: detects traces left by Midjourney, DALL·E, Stable Diffusion, Firefly and similar tools.
+
+### Cybersecurity intelligence (our main difference)
+- **File-type truth check**: compares magic bytes with the file extension (e.g. a `.jpg` that is really a ZIP or EXE).
+- **Trailing-data and polyglot detection**: finds data hidden after the JPEG end marker (`FFD9`) or PNG `IEND` chunk, such as ZIP or RAR archives.
+- **Steganography detection**: LSB bit-plane views, chi-square attack and RS analysis.
+- **Embedded script/payload scan**: looks for PHP, JS, shell code or base64 blobs inside metadata or comments (classic web-shell-in-image attacks).
+- **Hash reputation lookup**: checks the SHA-256 against VirusTotal (optional, user's own API key).
+- **Perceptual hash (pHash)**: finds near-duplicate images and helps with OSINT.
+
+### Location intelligence / OSINT ("where was this photo taken?")
+Example: upload a photo of the Golden Temple. The app should say **"Golden Temple (Harmandir Sahib), Amritsar, Punjab, India"**, show it on a map, show 2–3 related photos of the place and a short description.
+
+How it works, in order:
+1. **GPS from EXIF** (if present): show it on a map, then turn the coordinates into an address with OpenStreetMap Nominatim (free). Warn the user that their photo leaks location.
+2. **Landmark detection**: send the image to **Google Cloud Vision API** (`LANDMARK_DETECTION` + `WEB_DETECTION`). It returns the place name, its latitude/longitude, a "best guess" label, visually similar images and web pages that use the same image. This is the official API version of what Google Lens does.
+3. **Place info**: search the place name on **Wikipedia / Wikidata** (free) for a short description, and on **Wikimedia Commons** for 2–3 related photos.
+4. **OCR clues**: text in the image (shop signs, number plates, road signs) is read with Tesseract and added as extra clues, such as the language/script and city names.
+5. **AI fallback (optional)**: if no landmark is found, a vision LLM (e.g. Claude) can suggest the likely place from clues such as architecture, signs and vegetation, with a confidence level. Shown clearly as a guess.
+6. **Cross-check (the cybersecurity part)**: compare the EXIF GPS location with the detected landmark. If the EXIF says Delhi but the photo shows the Golden Temple in Amritsar, flag **"Location metadata does not match image content — possible tampering or spoofed GPS"**. Also compare the EXIF date with when the image first appeared online.
+
+Result card: place name, confidence %, map pin, 2–3 related images, Wikipedia summary, pages where the image already appears online, and a match/mismatch verdict.
+
+### Device intelligence ("which phone took this, and is it old or vulnerable?")
+Example: the photo's metadata says OPPO, model "CPH2xxx". The app should say: **OPPO Reno X, launched March 2022, runs Android 12 / ColorOS 12, support ended in 2024, 14 known security issues in its software line**, and show a verdict like "Outdated, no longer receives security updates".
+
+We do **not** build a vulnerability scanner. We only search public sources and report what they say:
+1. **Read the device** from EXIF: Make, Model, Software/firmware string, lens info. Phones often store a model code (e.g. `CPH2xxx`) that we map to a marketing name.
+2. **Launch date and specs**: look up the model on Wikidata/Wikipedia (free), with a web-search API (Brave Search / SerpAPI / Tavily) as backup for GSMArena-style pages.
+3. **Software version and support status**: if the metadata has an Android/iOS/ColorOS version or build string, check it against **endoflife.date** (free API) to see if that version is still supported.
+4. **Known vulnerabilities**, from official public sources only:
+   - **Android Security Bulletins** (source.android.com)
+   - **OPPO / vendor security bulletins** (e.g. security.oppo.com)
+   - **NVD CVE API** (NIST, free): CVEs for the Android/iOS version
+   - **CISA KEV list** (free): flags CVEs that are known to be actively exploited
+5. **Show the result** as a device card: name, launch date, age in years, software version, support status (Supported / Ending / End of life), CVE count, the most severe CVEs with links to the source, and a plain-language verdict.
+6. **Cross-check (the cybersecurity part)**:
+   - Photo date earlier than the phone's launch date → flag **"Photo claims to be taken before this phone existed — possible fake metadata"**.
+   - Software field shows Photoshop/GIMP/Snapseed instead of the camera firmware → flag as edited.
+   - Camera make and model don't match the image's resolution, lens or quantization tables normally used by that phone → flag as suspicious.
+
+**Honest limits:**
+- Many phones do **not** save the Android version or security patch level in the photo. Often we only get Make + Model, so the result is about the *phone model's* general history ("this model was on Android 12 and stopped getting updates in 2024"), not the exact patch level that phone had on the day of the photo. The app must say this clearly.
+- Sources are public pages and databases, so some models (especially obscure or regional ones) won't be found. Show "not found" instead of guessing.
+- A CVE list means "this software version had these known issues", not "this specific phone was hacked".
+
+### Bring-your-own-key settings (optional AI enhancement)
+A **Settings** panel where each user can paste their own API keys to unlock deeper results. The site works fully without any key; keys only add extras.
+
+| Key | Unlocks |
+|---|---|
+| **OpenAI** (also Anthropic / Gemini as other choices) | Plain-language summary of all findings, vision-based place guess, explanation of suspicious metadata, written case-report narrative |
+| Google Cloud Vision | Landmark detection (otherwise the site's own limited quota is used) |
+| VirusTotal | Hash reputation lookup |
+
+How it is handled safely:
+- The key is saved **only in the user's own browser** (sessionStorage by default; "Remember on this device" is an opt-in checkbox). It is **not** written to the server's `.env` file, because `.env` is shared by all users. The site's own `.env` only holds the site owner's keys.
+- The key is sent to FastAPI per request in a header over HTTPS, used for that one call, and **never logged, stored or cached**. Logging middleware must strip the header.
+- A "Test key" button checks the key and shows a clear error if it is wrong. The UI shows an estimated cost warning, since the user pays for their own usage.
+- Consent notice: using AI sends the image and extracted data to the provider the user chose.
+- **Prompt-injection protection:** text found inside the image (OCR) or in metadata is untrusted. It is passed to the AI clearly marked as data, and the AI never decides the risk score. All verdicts come from the forensic checks; the AI only explains them, and its output is labelled "AI-generated explanation".
+
+### One-click reverse image search
+Buttons for **Google Lens, Yandex, TinEye and Bing**. These sites need the image at a public URL, so the app uploads it to temporary storage with a link that expires after ~10 minutes, then opens each site with that link. The user must tick a consent box first, because the image leaves their device.
+
+### OCR
+Reads text inside the image (Tesseract.js, runs in the browser). Supports English, Hindi, Punjabi and other languages. Results are searchable and copyable, and feed into location detection.
+
+### Reporting
+- **Risk score dashboard**: one combined verdict from all checks (Authentic / Suspicious / Manipulated / Malicious payload).
+- **PDF case report** with hashes, timestamps and findings, for investigation use.
+- **Case history**: saved analyses (optional login).
+
+---
+
+## 3. Tech stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| Framework | **Next.js 15 (App Router) + TypeScript** | As decided. |
+| UI | **Tailwind CSS + shadcn/ui**, lucide-react icons | Fast, clean, dark "cyber" theme. |
+| Upload | react-dropzone | Drag-and-drop, paste, URL. |
+| State | Zustand | Simple global state for the current image and results. |
+| Charts | Recharts | Histograms and score charts. |
+| Map | Leaflet + react-leaflet (OpenStreetMap) | GPS location, free, no API key. |
+| Heavy pixel work | **Web Workers + Canvas / OffscreenCanvas** | Runs in the user's browser: private, fast, free to host. |
+| **Backend** | **Python 3.12 + FastAPI + Uvicorn** | Async, fast, auto-generated API docs (`/docs`), and Python has the best forensics libraries. |
+| Server image processing | **Pillow + OpenCV + NumPy + SciPy** | Exact JPEG re-encoding for ELA, noise maps, copy-move (SIFT/ORB), PCA, FFT, JPEG ghosts. |
+| Metadata | **PyExifTool** (full exiftool dump) + **exifread** | exiftool reads every tag that exists. `exifr` stays in the browser for instant preview. |
+| File type | **python-magic** | Magic-byte detection. |
+| Steganography | NumPy bit-plane analysis, chi-square / RS in Python (+ optional `stegano`, `zsteg` wrapper) | |
+| C2PA | **c2pa-python** | Content Credentials. |
+| AI detection | **PyTorch / ONNX Runtime + an open AI-image detector model** (Hugging Face) | Runs on the backend; can be swapped or upgraded without touching the frontend. |
+| Backend validation | **Pydantic v2** | Request/response models; shared schema with the frontend via the OpenAPI spec. |
+| Backend HTTP client | **httpx (async)** | Calls Google Vision, NVD, Wikipedia and other outside APIs. |
+| Background jobs | FastAPI BackgroundTasks first; **Celery/RQ + Redis** later | Slow checks (AI detection, reverse search) run without blocking the request. |
+| Rate limiting | slowapi | Per-IP limits on all routes. |
+| Backend tests | pytest + httpx test client | |
+| OCR | tesseract.js | Text in images (eng, hin, pan, ...). |
+| Landmark / place detection | Google Cloud Vision API (Landmark + Web Detection) | Official "Google Lens"-style results; free tier ~1,000 requests/month per feature. |
+| Place info and related photos | Wikipedia REST API, Wikidata, Wikimedia Commons API | Free, no key. |
+| Reverse geocoding | OpenStreetMap Nominatim | GPS → address, free (1 request/second limit). |
+| Reverse-search temp hosting | Cloudflare R2 / S3 with expiring signed URLs | Needed for Google Lens / Yandex / TinEye links. |
+| Device launch date and specs | Wikidata + Wikipedia, backup web-search API (Brave Search / SerpAPI / Tavily) | Model code → name, launch date. |
+| Version support status | endoflife.date API | Free, no key. |
+| Vulnerability lookup | NVD CVE API (NIST), CISA KEV list, Android Security Bulletins, vendor bulletins | Public sources only; cache results (NVD has rate limits). |
+| AI place guess (optional) | Vision LLM API (e.g. Claude) | Fallback when no landmark is found. |
+| Hashing | Web Crypto API (SHA) in the browser for instant digest; **hashlib + imagehash (pHash)** in the backend | |
+| PDF report | **WeasyPrint or ReportLab** (backend) | Case report generated server-side from the Finding list. |
+| Frontend validation | zod | Validates forms and API responses in the UI. |
+| Database (phase 6) | PostgreSQL + **SQLAlchemy 2 + Alembic** (or Supabase) | Case history. |
+| Auth (phase 6) | JWT/OAuth2 in FastAPI (`fastapi-users` or Auth.js on the frontend) | |
+| Storage (phase 6) | Cloudflare R2 / S3 via `boto3` | Only when the user chooses to save. |
+| Dependency management | **uv** (or Poetry) + `pyproject.toml` | |
+| Deployment | Frontend: **Vercel (free Hobby)**. Backend: **Docker container on Hugging Face Spaces (free)**, or Render / Fly.io / Railway | The backend cannot run on Vercel: exiftool, OpenCV and the AI model are too big for serverless functions. See section 7. |
+
+**Architecture:** two services.
+- **Next.js (TypeScript)** is the user interface: upload, image viewer, result tabs, map, risk dashboard. It also does quick, private in-browser work (preview, SHA hashes, OCR with tesseract.js).
+- **FastAPI (Python)** does all the real analysis: ELA, noise, copy-move, metadata, security checks, AI detection, Google Vision / Wikipedia / NVD lookups, risk score and PDF report. All third-party API keys live here only.
+- They talk over a REST API. The frontend gets TypeScript types generated from FastAPI's OpenAPI spec (`openapi-typescript`), so both sides always agree on the data shapes.
+- **The browser uploads images directly to FastAPI** (not through a Next.js proxy), because Vercel functions reject request bodies over ~4.5 MB. FastAPI's CORS is locked to the Vercel site's domain. The backend URL is public, so it is protected by rate limiting, size limits and (later) API tokens.
+
+```
+Browser ──loads UI──> Next.js on Vercel (free)
+   │
+   └──uploads image directly──> FastAPI in Docker (Hugging Face Spaces / Render / Fly.io)
+                                   ├──> Pillow / OpenCV / exiftool / ONNX
+                                   └──> Google Vision, Wikipedia, NVD, CISA KEV, endoflife.date
+```
+
+---
+
+## 4. Folder structure
+
+```
+Image_Data_Detection/
+  frontend/                       # Next.js + TypeScript
+    src/
+      app/
+        page.tsx                  # Landing + upload
+        analyze/page.tsx          # Results workspace (tabs per tool)
+      components/
+        upload/                   # Dropzone, URL input
+        viewer/                   # Zoom/pan image viewer, before/after slider
+        tools/                    # One panel per analysis (ElaPanel, MetadataPanel, ...)
+        report/                   # Risk score, verdict cards
+      lib/
+        api-client.ts             # Typed client (generated from OpenAPI)
+        hashing.ts                # Quick in-browser SHA digest
+      workers/                    # OCR, previews
+      store/                      # Zustand store
+      types/                      # Generated API types
+  backend/                        # Python + FastAPI
+    pyproject.toml
+    app/
+      main.py                     # FastAPI app, CORS, rate limit, security headers
+      config.py                   # Settings from env vars (API keys)
+      api/
+        routes/
+          analyze.py              # POST /analyze  (runs all tools, returns findings)
+          ela.py  metadata.py  security.py  location.py  device.py  report.py
+      services/
+        forensics/                # ela, noise, clone_detect, jpeg_quality, ghosts, pca, ...
+        security/                 # magic_bytes, trailing_data, stego, payload_scan
+        ai_detect/                # ONNX / PyTorch AI-image detector, c2pa
+        location/                 # exif_gps, google_vision, wikipedia, nominatim, cross_check
+        device/                   # model lookup, launch date, endoflife, nvd, cisa_kev
+        reverse_search/           # temp upload + Lens / Yandex / TinEye / Bing links
+        scoring.py                # Combines findings into the risk score
+        report_pdf.py
+      schemas/                    # Pydantic models (Finding, AnalysisResult, ...)
+      core/                       # file validation, size limits, cache, logging
+    tests/                        # pytest, with sample images
+  docker-compose.yml              # frontend + backend + redis (+ postgres later)
+  PLAN.md
+```
+
+Every analysis returns the same shape, so the dashboard and PDF report can treat them all alike. It is defined once in Pydantic and the TypeScript type is generated from it:
+
+```python
+class Finding(BaseModel):
+    tool: str                      # "ela", "trailing-data", ...
+    severity: Literal["info", "low", "medium", "high", "critical"]
+    title: str
+    detail: str
+    evidence: dict | None = None   # image URL, raw data, source links
+```
+
+Main API endpoints (all return `Finding` lists plus tool-specific data):
+
+| Endpoint | Does |
+|---|---|
+| `POST /api/analyze` | Runs every check and returns the combined result and risk score |
+| `POST /api/ela`, `/metadata`, `/noise`, `/clone` | Individual forensic tools |
+| `POST /api/security` | File-type truth, trailing data, stego, payload scan |
+| `POST /api/location` | GPS + landmark + Wikipedia + cross-check |
+| `POST /api/device` | Phone model, launch date, support status, CVEs |
+| `POST /api/reverse-search` | Temp link + search URLs |
+| `POST /api/report` | PDF case report |
+
+---
+
+## 5. Build phases
+
+| Phase | Deliverable |
+|---|---|
+| **1. Foundation** | Next.js + TS + Tailwind + shadcn setup, FastAPI project (uv, Pydantic, `/health`, `/api/analyze` stub), Docker Compose, OpenAPI → TypeScript type generation, dark cyber theme, upload page, image viewer with zoom/pan, Zustand store. |
+| **2. FotoForensics parity** | ELA, metadata, JPEG quality estimate, hidden pixels, ICC, digest (hashes), strings. |
+| **3. Advanced forensics** | Noise, copy-move, luminance gradient, PCA, JPEG ghosts, thumbnail mismatch, histograms, GPS map. |
+| **4. Security intelligence** | Magic-byte check, trailing data/polyglots, stego (LSB/chi-square/RS), payload scan, pHash, VirusTotal lookup. |
+| **5. AI and authenticity** | AI-image detector (ONNX), C2PA, AI-tool metadata signatures. |
+| **5b. Location intelligence** | GPS map + reverse geocoding, OCR, Google Vision landmark detection, Wikipedia info + related photos, EXIF-vs-content location cross-check, one-click reverse image search. |
+| **5c. Device intelligence** | Phone model detection, launch date and age, software support status (endoflife.date), CVE lookup (NVD + CISA KEV + vendor bulletins), photo-date vs launch-date cross-check. |
+| **5d. Bring-your-own-key settings** | Settings panel (OpenAI / Anthropic / Gemini / Google Vision / VirusTotal keys), per-request key header, key test button, AI summary and place-guess features, prompt-injection safe prompts. |
+| **6. Reports and accounts** | Risk score engine, PDF case report, login, saved case history, deploy (Vercel). |
+
+---
+
+## 6. Security of the site itself (important for a cybersecurity tool)
+
+- Limit upload size (e.g. 25 MB, enforced in FastAPI before reading the whole body) and pixel count (`PIL.Image.MAX_IMAGE_PIXELS`) to block decompression bombs.
+- Run exiftool and image decoding in the backend container with no network access to internal services, as a non-root user, with a timeout per tool.
+- Check file types by magic bytes, never by extension alone.
+- Never execute or serve uploaded files as-is; show re-encoded previews only.
+- Do not store images by default; delete temp files right after analysis.
+- Rate-limit the API routes.
+- Strict Content-Security-Policy and security headers.
+- Validate all API input with Pydantic (backend) and zod (frontend forms).
+- Lock FastAPI CORS to the Vercel frontend origin only (plus localhost in development).
+
+---
+
+## 7. Hosting (free tier)
+
+| Part | Where | Notes |
+|---|---|---|
+| Frontend (Next.js) | **Vercel Hobby (free)** | Works well. Hobby is for non-commercial use only. |
+| Backend (FastAPI) | **Hugging Face Spaces (Docker, free CPU)**: most RAM (around 16 GB) and good for ML. Alternatives: Render free (512 MB RAM, sleeps when idle, slow first request), Fly.io, Railway (trial credit). | Needs a `Dockerfile` that installs exiftool, OpenCV and the model. |
+| Database / cache (phase 6) | Supabase or Neon free Postgres; Upstash free Redis | |
+| Temporary image storage | Cloudflare R2 free tier | For reverse-search links. |
+
+Why the backend is **not** on Vercel:
+- Function size limit (about 250 MB) is too small for OpenCV + SciPy + an AI model.
+- No exiftool binary or system packages.
+- Request body limit of about 4.5 MB, so real photos fail to upload.
+- Short run-time limits, no background workers, and no Redis/Celery.
+
+Free-tier trade-offs to expect: slow cold start after idle time on some hosts, limited CPU, and the AI detector will be slower than on a paid GPU server.
+- Keep the VirusTotal key on the user's side or in server env vars, never in client code.
+- Keep Google Vision and other API keys in server env vars only; call them from API routes, never from the browser.
+- Ask for consent before any image is sent to an outside service (Google Vision, reverse search, LLM).
+- Cache place lookups by image hash so the same image does not use API quota twice.

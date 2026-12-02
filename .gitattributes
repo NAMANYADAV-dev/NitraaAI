@@ -1,0 +1,12 @@
+# Keep Unix line endings (LF) in the repository and in your checkout.
+# Files that run inside the Linux Docker container (Dockerfile, shell
+# commands) can break with Windows line endings (CRLF), so we use LF for
+# every text file. Git still works the same on Windows.
+* text=auto eol=lf
+
+# Binary files: never touch their bytes.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.webp binary

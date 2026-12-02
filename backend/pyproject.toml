@@ -1,0 +1,87 @@
+# =====================================================================
+# pyproject.toml  -  the "ID card" of the backend project.
+#
+# WHAT IT DOES:
+#   Tells Python (and the tool `uv`) three things:
+#     1. the project's name and Python version,
+#     2. which libraries (dependencies) the backend needs,
+#     3. settings for dev tools like pytest.
+#   When you run `uv sync`, uv reads this file and installs everything.
+#
+# Phase 1 only needs the basics. Heavy libraries (OpenCV, NumPy,
+# PyExifTool, ONNX ...) are added later, in the phase that uses them.
+# =====================================================================
+
+[project]
+# Name and version of our backend. Only a label, nothing depends on it.
+name = "netraai-backend"
+version = "0.1.0"
+description = "NetraAI: FastAPI backend for image forensics and cybersecurity intelligence"
+
+# Minimum Python version. 3.11+ gives us modern typing (like `str | None`).
+requires-python = ">=3.11"
+
+# Libraries the backend needs to RUN. Each line = one library + what it does.
+dependencies = [
+    # FastAPI: the web framework. Lets us write API endpoints
+    # (like POST /api/analyze) as simple Python functions.
+    "fastapi>=0.115",
+
+    # Uvicorn: the server that actually runs FastAPI and listens for
+    # requests. "[standard]" adds faster extras.
+    "uvicorn[standard]>=0.30",
+
+    # python-multipart: lets FastAPI receive FILE uploads (our images).
+    # Without it, upload endpoints will not work.
+    "python-multipart>=0.0.9",
+
+    # Pydantic: checks that data has the right shape/type. We use it
+    # for our `Finding` and `AnalysisResult` models.
+    "pydantic>=2.7",
+
+    # pydantic-settings: reads settings and secret keys from the .env file
+    # and turns them into a typed Python object.
+    "pydantic-settings>=2.3",
+
+    # Pillow: opens and reads images (size, format, pixels). Phase 1 uses it
+    # to check that an uploaded file is really an image.
+    "Pillow>=10.3",
+
+    # python-magic: detects the REAL file type from its first bytes
+    # ("magic bytes"), not from the file name. Catches a fake .jpg.
+    "python-magic>=0.4.27",
+
+    # python-magic needs a helper DLL on Windows. This line installs it
+    # ONLY on Windows (sys_platform == 'win32'). Linux/Docker skips it.
+    "python-magic-bin>=0.4.14; sys_platform == 'win32'",
+
+    # httpx: modern HTTP client. Used later to call outside APIs
+    # (Google Vision, Wikipedia, NVD). Also used by the tests.
+    "httpx>=0.27",
+
+    # slowapi: rate limiting, e.g. "max 20 requests per minute per IP".
+    # Protects the free-hosted backend from abuse.
+    "slowapi>=0.1.9",
+]
+
+# Libraries needed only while DEVELOPING (not on the live server).
+[dependency-groups]
+dev = [
+    # pytest: runs our automatic tests.
+    "pytest>=8.2",
+]
+
+# ---------------------------------------------------------------------
+# Tool settings
+# ---------------------------------------------------------------------
+
+[tool.pytest.ini_options]
+# Where pytest looks for test files.
+testpaths = ["tests"]
+# Lets tests write `from app.main import app` without extra setup.
+pythonpath = ["."]
+
+[tool.uv]
+# This is an application, not a library we publish. So uv should not try to
+# build/package it, it only needs to install the dependencies.
+package = false

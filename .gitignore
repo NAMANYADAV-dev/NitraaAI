@@ -1,0 +1,26 @@
+# Files git must NOT save. (The frontend has its own extra rules in
+# frontend/.gitignore.)
+
+# ---- Secrets: NEVER commit these ----
+.env
+.env.*
+!.env.example
+
+# ---- Python (backend) ----
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# ---- Node / Next.js (frontend) ----
+node_modules/
+.next/
+
+# ---- Claude Code's personal local settings ----
+.claude/settings.local.json
+
+# ---- Editors and OS ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

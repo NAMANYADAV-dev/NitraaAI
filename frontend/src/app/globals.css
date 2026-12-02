@@ -1,0 +1,145 @@
+@import "tailwindcss";
+
+/* =====================================================================
+   NetraAI design tokens  -  "Kajal, iris and saffron"
+   Netra means "eye". The palette comes from an eye:
+     kajal  - the deep navy of kohl, used for text (ink)
+     iris   - a deep teal, the brand colour (buttons, links, active nav)
+     saffron- a warm highlight, used ONLY for evidence markers on images
+   on a clean, cool off-white so photos stay the focus.
+   Tailwind turns each --color-* below into classes, e.g.
+   --color-iris  ->  bg-iris, text-iris, border-iris
+   All text colours pass WCAG AA contrast on the page background.
+   ===================================================================== */
+@theme inline {
+  /* Surfaces */
+  --color-paper: #f7f8fc;     /* page background (cool off-white) */
+  --color-surface: #ffffff;   /* plates and panels */
+
+  /* Text and lines */
+  --color-ink: #0e1630;       /* kajal navy: main text */
+  --color-muted: #5a6478;     /* secondary text, 5.6:1 on paper */
+  --color-line: #dde2ec;      /* hairlines and borders */
+
+  /* Brand */
+  --color-iris: #0b7a75;      /* deep teal: buttons, links, active state */
+  --color-iris-soft: #e3f3f2; /* teal wash for hover / drag-over */
+
+  /* Evidence marker (numbered tags on the image) */
+  --color-tag: #ff9f1c;       /* saffron */
+  --color-tag-ink: #0e1630;   /* text ON a saffron tag */
+
+  /* Verdict colours. Always shown WITH a word, never colour alone. */
+  --color-ok: #177a41;
+  --color-warn: #9a5b00;
+  --color-bad: #c93a2b;
+
+  /* Fonts (the actual font files are loaded in layout.tsx) */
+  --font-display: var(--f-display), system-ui, sans-serif;
+  --font-sans: var(--f-sans), system-ui, sans-serif;
+  --font-mono: var(--f-mono), ui-monospace, monospace;
+}
+
+html {
+  background: var(--color-paper);
+  /* Navbar links (#how-it-works, #about) glide to their section. */
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+/* Sections reached from the navbar stop BELOW the sticky navbar,
+   instead of hiding their heading under it. */
+section[id] {
+  scroll-margin-top: 5rem;
+}
+
+/* Visible keyboard focus everywhere (important for accessibility). */
+:focus-visible {
+  outline: 2px solid var(--color-iris);
+  outline-offset: 3px;
+}
+
+/* ---------------------------------------------------------------------
+   Ruler ticks on the image plate. Drawn with repeating gradients, so there
+   is no image to load. `.ruler-x` runs left-to-right, `.ruler-y` top-to-
+   bottom. Small tick every 10px, long tick every 50px.
+   --------------------------------------------------------------------- */
+.ruler-x,
+.ruler-y {
+  position: absolute;
+  color: var(--color-muted);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.ruler-x {
+  height: 14px;
+  background-image:
+    repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 50px),
+    repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 10px);
+  background-size: 100% 14px, 100% 7px;
+  background-repeat: no-repeat;
+}
+.ruler-y {
+  width: 14px;
+  background-image:
+    repeating-linear-gradient(180deg, currentColor 0 1px, transparent 1px 50px),
+    repeating-linear-gradient(180deg, currentColor 0 1px, transparent 1px 10px);
+  background-size: 14px 100%, 7px 100%;
+  background-repeat: no-repeat;
+}
+
+/* ---------------------------------------------------------------------
+   The page's ONE automatic animation: a scan line sweeps across the sample
+   photo once, shortly after the page loads, then disappears.
+   --------------------------------------------------------------------- */
+@keyframes scan-sweep {
+  0% { transform: translateX(0); opacity: 0; }
+  10% { opacity: 1; }
+  90% { opacity: 1; }
+  100% { transform: translateX(15rem); opacity: 0; }
+}
+.scan-once {
+  opacity: 0;
+  animation: scan-sweep 1.8s ease-in-out 0.6s 1 forwards;
+}
+
+/* "How it works" walkthrough: when you pick a step, its picture fades in.
+   This only happens because YOU clicked, so it is not distracting. */
+@keyframes stage-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.stage-in {
+  animation: stage-in 0.28s ease-out;
+}
+
+/* "How it works" auto-play: a thin bar fills up under the current step.
+   When it is full, the walkthrough moves to the next step (the component
+   listens for the end of this animation). Pausing just freezes the bar. */
+@keyframes step-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.step-progress {
+  transform-origin: left;
+  animation: step-progress var(--step-ms, 4500ms) linear forwards;
+}
+
+/* Honour "reduce motion" for anyone who asked their system for it. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .scan-once {
+    animation: none;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
