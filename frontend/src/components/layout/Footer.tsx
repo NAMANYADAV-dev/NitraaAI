@@ -7,13 +7,28 @@
  *   Bottom row: the copyright with the current year, and the privacy line.
  *
  *   No state and no browser actions, so it stays a server component
- *   (no "use client"). The year is worked out when the page is built.
+ *   (no "use client").
+ *
+ * THE YEAR (why getCurrentYear looks special):
+ *   This project uses Next.js "Cache Components", which pre-builds pages.
+ *   Reading `new Date()` directly while pre-building is an error, because the
+ *   value changes over time. Marking the read with 'use cache' + cacheLife
+ *   ('max') tells Next.js "this value is stable, cache it": the year only
+ *   changes once a year. (This is the pattern from the Next.js docs.)
  *
  * KEEP IT TRUE:
  *   The privacy line must match how the backend really works (see About.tsx).
  */
 
+import { cacheLife } from "next/cache";
+
 import Logo from "@/components/layout/Logo";
+
+async function getCurrentYear() {
+  "use cache";
+  cacheLife("max");
+  return new Date().getFullYear();
+}
 
 const LINKS = [
   { href: "#home", label: "Home" },
@@ -21,8 +36,8 @@ const LINKS = [
   { href: "#about", label: "About" },
 ];
 
-export default function Footer() {
-  const year = new Date().getFullYear();
+export default async function Footer() {
+  const year = await getCurrentYear();
 
   return (
     <footer className="mt-auto border-t border-line bg-surface">
