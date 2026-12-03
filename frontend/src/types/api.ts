@@ -28,7 +28,7 @@
 export type Severity = "info" | "low" | "medium" | "high" | "critical";
 
 /** The overall conclusion shown to the user as one big label.
- *  "unchecked" = no tool has looked at the image yet (never an all-clear). */
+ *  "unchecked" = not enough checks for an overall verdict yet (never an all-clear). */
 export type Verdict = "unchecked" | "authentic" | "suspicious" | "manipulated" | "malicious";
 
 /** One observation produced by one analysis tool. */
@@ -60,10 +60,50 @@ export interface FileInfo {
   sha256: string;
 }
 
+/** Phase 2 digest tool <-> backend/app/services/forensics/digest.py. */
+export interface DigestResult {
+  md5: string;
+  sha1: string;
+  /** The one to trust; MD5 and SHA-1 are kept for database lookups. */
+  sha256: string;
+  size_bytes: number;
+  /** Extension from the uploaded name, e.g. "jpg". `null` = none. */
+  extension: string | null;
+  /** Does the extension fit the real type? `null` = nothing to check. */
+  extension_matches: boolean | null;
+  findings: Finding[];
+}
+
+/** A position in decimal degrees. latitude + = north, longitude + = east. */
+export interface GpsPosition {
+  latitude: number;
+  longitude: number;
+}
+
+/** Phase 2 metadata tool <-> backend/app/services/forensics/metadata.py.
+ *  All text here comes from inside the photo: untrusted, show it as text only. */
+export interface MetadataResult {
+  has_exif: boolean;
+  camera_make: string | null;
+  camera_model: string | null;
+  /** Last program that saved the image. */
+  software: string | null;
+  /** "2026-11-30 18:42:07" from the camera's clock. */
+  taken_at: string | null;
+  modified_at: string | null;
+  gps: GpsPosition | null;
+  /** Every readable tag, e.g. { "Image Make": "OPPO" }. */
+  tags: Record<string, string>;
+  findings: Finding[];
+}
+
 /** Everything we found out about one image. */
 export interface AnalysisResult {
   file: FileInfo;
   findings: Finding[];
+  /** Each tool's full result. `null` = that tool did not run. */
+  digest: DigestResult | null;
+  metadata: MetadataResult | null;
   /** 0 = nothing suspicious ... 100 = very dangerous. */
   risk_score: number;
   verdict: Verdict;

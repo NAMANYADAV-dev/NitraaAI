@@ -33,9 +33,10 @@ import type { Verdict } from "@/types/api";
 /** Word colour and one-line meaning for each overall verdict. */
 const VERDICT: Record<Verdict, { label: string; colour: string; meaning: string }> = {
   unchecked: {
-    label: "Not checked yet",
+    label: "No verdict yet",
     colour: "text-muted",
-    meaning: "The file passed the safety check, but no analysis tools have looked at it yet. This is not an all-clear.",
+    meaning:
+      "The first checks ran (see the findings below), but more tools are needed before NetraAI gives an overall verdict. This is not an all-clear.",
   },
   authentic: { label: "Authentic", colour: "text-ok", meaning: "No signs of editing or hidden data were found." },
   suspicious: { label: "Suspicious", colour: "text-warn", meaning: "Some findings need a closer look." },

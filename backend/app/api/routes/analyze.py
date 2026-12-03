@@ -6,20 +6,24 @@ WHAT IT DOES:
     2. Passes it through the security gate (core/file_validation.py)
     3. Builds and returns an `AnalysisResult` (schemas/analysis.py)
 
-CURRENT STATE (Phase 1):
-    No analysis tools exist yet, so `findings` is empty and the risk score is
-    0. The endpoint still proves that upload -> validation -> response works
-    end to end. In later phases each tool (ELA, metadata, stego ...) will be
-    called from here and add its Findings to the list.
+TOOLS CONNECTED SO FAR:
+    Phase 2: digest (hashes + extension check), metadata (EXIF)
+    Each new tool is called in step 3 below: it adds its Findings to the
+    shared list and stores its full result in its own field.
+    The risk score and verdict stay at their defaults (0, "unchecked") until
+    the scoring engine is written.
 
 TRY IT (server running, from the /docs page or curl):
     curl -F "file=@photo.jpg" http://localhost:8000/api/analyze
 """
 
 from fastapi import APIRouter, File, UploadFile
+from fastapi.concurrency import run_in_threadpool
 
 from app.core.file_validation import read_upload, validate_image
 from app.schemas.analysis import AnalysisResult
+from app.services.forensics.digest import analyze_digest
+from app.services.forensics.metadata import analyze_metadata
 
 # A router is a group of related endpoints. main.py plugs it into the app
 # with the prefix "/api", so the full address is /api/analyze.
@@ -39,9 +43,22 @@ async def analyze_image(
     # back the verified file info (real type, size, pixels, SHA-256).
     file_info = validate_image(data, filename=file.filename)
 
-    # Step 3 (later phases): run every analysis tool on `data` and collect
-    # their Findings here.
+    result = AnalysisResult(file=file_info)
 
-    # `risk_score` and `verdict` use their defaults (0 and "unchecked")
+    # Step 3: run each analysis tool on the (now trusted) bytes.
+    # Tools do heavy, blocking work. `run_in_threadpool` runs them on a
+    # worker thread, so the server can keep answering other visitors
+    # (e.g. /health) while one image is being analysed.
+
+    # Phase 2 - digest: MD5 / SHA-1 / SHA-256 and the extension check.
+    # It needs the cleaned filename and the REAL type from the security gate.
+    result.digest = await run_in_threadpool(analyze_digest, data, file_info.filename, file_info.mime_type)
+    result.findings.extend(result.digest.findings)
+
+    # Phase 2 - metadata (EXIF): camera, software, dates, GPS.
+    result.metadata = await run_in_threadpool(analyze_metadata, data)
+    result.findings.extend(result.metadata.findings)
+
+    # `risk_score` and `verdict` keep their defaults (0 and "unchecked")
     # until the scoring engine is written.
-    return AnalysisResult(file=file_info)
+    return result

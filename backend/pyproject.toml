@@ -62,6 +62,15 @@ dependencies = [
     # slowapi: rate limiting, e.g. "max 20 requests per minute per IP".
     # Protects the free-hosted backend from abuse.
     "slowapi>=0.1.9",
+
+    # ---- Phase 2: forensic tools ----
+
+    # exifread: reads a photo's EXIF metadata (camera make and model, date
+    # taken, software used, GPS position, lens, exposure...). Pure Python, so
+    # it works the same on Windows and in Docker with nothing else installed.
+    # (The full `exiftool` program is added to Docker for deeper reads later;
+    # exifread is the part that always works, even on your PC.)
+    "exifread>=3.0",
 ]
 
 # Libraries needed only while DEVELOPING (not on the live server).

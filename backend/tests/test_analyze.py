@@ -54,10 +54,34 @@ def test_valid_png_is_accepted(client, png_bytes):
     assert body["file"]["format"] == "PNG"
     assert (body["file"]["width"], body["file"]["height"]) == (64, 48)
     assert len(body["file"]["sha256"]) == 64
-    # No tools exist yet in Phase 1, so these stay at their defaults:
-    assert body["findings"] == []
+    # The metadata tool ran. Our test PNG has no EXIF, so it reports that:
+    assert body["metadata"]["has_exif"] is False
+    assert [f["title"] for f in body["findings"]] == ["No camera metadata found"]
+    # No scoring engine yet, so these stay at their defaults:
     assert body["risk_score"] == 0
-    assert body["verdict"] == "unchecked"  # nothing checked yet, so no all-clear
+    assert body["verdict"] == "unchecked"  # no overall verdict yet, so no all-clear
+
+
+def test_metadata_is_returned(client):
+    """A JPEG with camera EXIF: the camera and editing software come back
+    both as facts (metadata) and as findings."""
+    import io
+
+    from PIL import Image
+
+    exif = Image.Exif()
+    exif[271] = "OPPO"                      # Make
+    exif[272] = "CPH2387"                   # Model
+    exif[305] = "Adobe Photoshop 25.0"      # Software
+    buffer = io.BytesIO()
+    Image.new("RGB", (32, 24), "red").save(buffer, "JPEG", exif=exif)
+
+    body = post_file(client, "photo.jpg", buffer.getvalue(), "image/jpeg").json()
+    assert body["metadata"]["camera_make"] == "OPPO"
+    assert body["metadata"]["camera_model"] == "CPH2387"
+    titles = {f["title"]: f["severity"] for f in body["findings"]}
+    assert titles["Taken with OPPO CPH2387"] == "info"
+    assert titles["Saved by editing software: Adobe Photoshop 25.0"] == "medium"
 
 
 def test_valid_jpeg_is_accepted(client, jpeg_bytes):
@@ -70,6 +94,28 @@ def test_same_file_gives_same_hash(client, png_bytes):
     first = post_file(client, "a.png", png_bytes).json()["file"]["sha256"]
     second = post_file(client, "b.png", png_bytes).json()["file"]["sha256"]
     assert first == second  # hash depends on the bytes, not the filename
+
+
+# ------------------------------------------------------------------ digest --
+def test_digest_hashes_match_python(client, png_bytes):
+    """The three hashes must equal Python's own calculation on the same bytes."""
+    import hashlib
+
+    digest = post_file(client, "pic.png", png_bytes).json()["digest"]
+    assert digest["md5"] == hashlib.md5(png_bytes).hexdigest()
+    assert digest["sha1"] == hashlib.sha1(png_bytes).hexdigest()
+    assert digest["sha256"] == hashlib.sha256(png_bytes).hexdigest()
+    assert digest["size_bytes"] == len(png_bytes)
+    assert digest["extension_matches"] is True
+
+
+def test_wrong_extension_is_flagged(client, jpeg_bytes):
+    """A real JPEG uploaded with a .png name: accepted, but flagged."""
+    body = post_file(client, "holiday.png", jpeg_bytes, "image/png").json()
+    assert body["digest"]["extension"] == "png"
+    assert body["digest"]["extension_matches"] is False
+    titles = {f["title"]: f["severity"] for f in body["findings"]}
+    assert titles["Name says .png, but the file is really image/jpeg"] == "medium"
 
 
 def test_filename_is_cleaned(client, png_bytes):

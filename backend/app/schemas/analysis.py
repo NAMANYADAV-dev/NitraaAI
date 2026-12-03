@@ -25,13 +25,15 @@ from enum import Enum
 from pydantic import BaseModel, Field
 
 from app.schemas.finding import Finding
+from app.services.forensics.digest import DigestResult
+from app.services.forensics.metadata import MetadataResult
 
 
 class Verdict(str, Enum):
     """The overall conclusion shown to the user as one big label."""
 
-    # No analysis tool has looked at the image yet, so we can say NOTHING
-    # about it. This is the default, so an unchecked image is never shown
+    # Not enough checks have run to give an overall verdict. This is the
+    # default until the scoring engine exists, so an image is never shown
     # as "authentic" by mistake (that would be a false all-clear).
     UNCHECKED = "unchecked"
     AUTHENTIC = "authentic"      # tools ran and found no signs of editing or hidden data
@@ -63,6 +65,16 @@ class AnalysisResult(BaseModel):
     # adds its own. `default_factory=list` gives every result a NEW empty
     # list (a shared default list would leak data between results).
     findings: list[Finding] = Field(default_factory=list)
+
+    # ---- Each tool's full result, for its own panel on the website ----
+    # The findings above are the short version; these hold all the details.
+    # `None` = that tool did not run.
+
+    # Phase 2: file fingerprints (MD5, SHA-1, SHA-256) and the extension check.
+    digest: DigestResult | None = None
+
+    # Phase 2: EXIF metadata (camera, software, dates, GPS, all tags).
+    metadata: MetadataResult | None = None
 
     # Overall risk: 0 = nothing suspicious ... 100 = very dangerous.
     # `ge`/`le` make Pydantic reject numbers outside 0-100.
