@@ -1,0 +1,82 @@
+/**
+ * OverviewPanel.tsx  -  the first tab: one summary card per tool.
+ *
+ * WHAT IT DOES:
+ *   For every tool tab, shows a card with the tool's name, its most serious
+ *   finding (or a calm one-line summary) and an "Open" button that switches
+ *   to that tab. So the user sees the whole case at a glance, then dives in.
+ */
+
+import { SEVERITY, worstSeverity } from "@/lib/severity";
+import { TABS, type TabId } from "@/lib/result-tabs";
+import type { AnalysisResult } from "@/types/api";
+
+import { ToolPanel } from "./PanelParts";
+
+/** One line that sums up a tool when it has no findings worth showing. */
+function quietSummary(id: TabId, r: AnalysisResult): string {
+  switch (id) {
+    case "metadata":
+      return r.metadata?.has_exif ? `${Object.keys(r.metadata.tags).length} metadata tags` : "No camera metadata";
+    case "ela":
+      return r.ela?.hotspots.length ? `${r.ela.hotspots.length} area(s) stand out` : "No area stands out";
+    case "jpeg":
+      return r.jpeg_quality?.estimated_quality ? `Quality ${r.jpeg_quality.estimated_quality}` : "Not a JPEG";
+    case "strings":
+      return `${r.strings?.total_found ?? 0} text strings found`;
+    case "hidden":
+      return r.hidden_pixels?.has_transparency ? "Transparency checked" : "No transparency";
+    case "hashes":
+      return `SHA-256 ${r.file.sha256.slice(0, 12)}…`;
+    default:
+      return "";
+  }
+}
+
+export default function OverviewPanel({ result, onOpen }: { result: AnalysisResult; onOpen: (tab: TabId) => void }) {
+  return (
+    <ToolPanel title="Overview" intro="What each check found. Open a check to see its full details and evidence.">
+      <ul className="grid grid-cols-2 gap-4">
+        {TABS.filter((tab) => tab.tool).map((tab) => {
+          const findings = result.findings.filter((f) => f.tool === tab.tool);
+          // The most serious finding that is more than plain information.
+          const worst = worstSeverity(findings);
+          const headline = findings.find((f) => f.severity === worst && worst !== "info");
+          const reason = tab.notApplicable?.(result) ?? null;
+
+          return (
+            <li key={tab.id} className="flex flex-col justify-between gap-4 rounded-md border border-line p-5">
+              <div>
+                <p className="flex items-center gap-2 font-display text-[15px] font-bold">
+                  {worst && worst !== "info" && <span aria-hidden className={`size-2 rounded-full ${SEVERITY[worst].dot}`} />}
+                  {tab.label}
+                </p>
+                <p className="mt-1.5 text-sm leading-relaxed text-muted">
+                  {reason ? (
+                    "Not applicable to this file"
+                  ) : headline ? (
+                    <>
+                      <span className="font-semibold text-ink">{headline.title}</span>{" "}
+                      <span className={`font-semibold ${SEVERITY[headline.severity].text}`}>
+                        {SEVERITY[headline.severity].label}
+                      </span>
+                    </>
+                  ) : (
+                    quietSummary(tab.id, result)
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpen(tab.id)}
+                className="self-start text-sm font-semibold text-iris underline decoration-iris/30 underline-offset-4 hover:decoration-iris"
+              >
+                Open {tab.label}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </ToolPanel>
+  );
+}

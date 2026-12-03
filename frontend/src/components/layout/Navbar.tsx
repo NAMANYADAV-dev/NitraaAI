@@ -23,6 +23,7 @@
 import { useEffect, useState } from "react";
 
 import Logo from "@/components/layout/Logo";
+import { useAnalysisStore } from "@/store/analysis-store";
 
 const LINKS = [
   { id: "home", label: "Home" },
@@ -34,6 +35,10 @@ type SectionId = (typeof LINKS)[number]["id"];
 
 export default function Navbar() {
   const [active, setActive] = useState<SectionId>("home");
+  // On the results screen (or while analysing) the home sections are gone,
+  // so the links are replaced by one "New analysis" button.
+  const onHomeScreen = useAnalysisStore((s) => s.status === "idle");
+  const reset = useAnalysisStore((s) => s.reset);
 
   useEffect(() => {
     // On every scroll, work out which section the reader is in:
@@ -68,15 +73,29 @@ export default function Navbar() {
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-paper/85 backdrop-blur">
       <nav aria-label="Main" className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-5 sm:px-6">
-        <a href="#home" aria-label="NetraAI home">
+        {/* The logo always goes home; on the results screen that also means
+            clearing the current analysis. */}
+        <a href="#home" aria-label="NetraAI home" onClick={() => !onHomeScreen && reset()}>
           <Logo />
         </a>
 
-        {/* Each link: a small number (01, 02, 03 = the order of the sections
+        {!onHomeScreen ? (
+          <button
+            type="button"
+            onClick={reset}
+            className="inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-display text-[15px] font-semibold text-ink transition-colors hover:border-iris hover:text-iris"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            New analysis
+          </button>
+        ) : (
+        /* Each link: a small number (01, 02, 03 = the order of the sections
             down the page) and the label in the display font.
             The active link turns ink-dark with a teal number and a teal bar
             sitting on the navbar's bottom edge.
-            On phones the numbers are hidden so all three links fit. */}
+            On phones the numbers are hidden so all three links fit. */
         <ul className="flex h-full items-stretch gap-1 sm:gap-6">
           {LINKS.map(({ id, label }, index) => {
             const isActive = active === id;
@@ -115,6 +134,7 @@ export default function Navbar() {
             );
           })}
         </ul>
+        )}
       </nav>
     </header>
   );

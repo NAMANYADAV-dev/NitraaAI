@@ -1,0 +1,207 @@
+"use client";
+/**
+ * ResultsView.tsx  -  the results screen ("case file") after an analysis.
+ *
+ * WHAT IT DOES (desktop / laptop layout):
+ *
+ *   ┌ case header: file name, size, verdict, risk score, Analyse another ┐
+ *   ├ sub-navbar:  Overview | Metadata | ELA | JPEG | Strings | ... (sticky)┤
+ *   ├──────────────────────────────────────┬─────────────────────────────┤
+ *   │ image area (changes with the tab)    │ all findings (always shown, │
+ *   │ details of the selected tab          │ click one = open its tab)   │
+ *   └──────────────────────────────────────┴─────────────────────────────┘
+ *
+ *   Image area per tab:
+ *     Overview       original + every marker
+ *     ELA            Original <-> ELA slider + ELA markers
+ *     Hidden pixels  Original <-> Revealed slider (when something is hidden)
+ *     other tabs     original + that tool's markers
+ *
+ *   The tab bar follows the standard "tabs" pattern: role="tab", arrow keys
+ *   move between tabs, and only the selected tab is in the Tab order.
+ *
+ * Built for laptop and bigger screens first (phone layout comes later).
+ */
+
+import { useRef, useState, type KeyboardEvent } from "react";
+
+import FindingsList from "@/components/report/FindingsList";
+import ElaPanel from "@/components/tools/ElaPanel";
+import HashesPanel from "@/components/tools/HashesPanel";
+import HiddenPixelsPanel from "@/components/tools/HiddenPixelsPanel";
+import JpegPanel from "@/components/tools/JpegPanel";
+import MetadataPanel from "@/components/tools/MetadataPanel";
+import OverviewPanel from "@/components/tools/OverviewPanel";
+import StringsPanel from "@/components/tools/StringsPanel";
+import { formatBytes } from "@/lib/format";
+import { getMarker } from "@/lib/markers";
+import { TABS, tabForTool, type TabId } from "@/lib/result-tabs";
+import { SEVERITY, worstSeverity } from "@/lib/severity";
+import { VERDICT } from "@/lib/verdict";
+import type { AnalysisResult } from "@/types/api";
+
+import ImageStage, { type StageMarker } from "./ImageStage";
+
+interface ResultsViewProps {
+  result: AnalysisResult;
+  /** The user's own image (a local blob: address). */
+  previewUrl: string;
+  onReset: () => void;
+}
+
+export default function ResultsView({ result, previewUrl, onReset }: ResultsViewProps) {
+  const [active, setActive] = useState<TabId>("overview");
+  const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
+  const activeTab = TABS.find((tab) => tab.id === active) ?? TABS[0];
+  const verdict = VERDICT[result.verdict];
+
+  // ---- Tabs: select, and arrow-key support ---------------------------------
+  const select = (id: TabId, moveFocus = false) => {
+    setActive(id);
+    if (moveFocus) tabRefs.current[id]?.focus();
+  };
+  const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const index = TABS.findIndex((tab) => tab.id === active);
+    const target =
+      event.key === "ArrowRight" ? index + 1
+        : event.key === "ArrowLeft" ? index - 1
+          : event.key === "Home" ? 0
+            : event.key === "End" ? TABS.length - 1
+              : null;
+    if (target === null) return;
+    event.preventDefault();
+    select(TABS[(target + TABS.length) % TABS.length].id, true);
+  };
+
+  // ---- Markers for the image area ------------------------------------------
+  // A marker's number = its finding's position in the full findings list,
+  // so it matches the number in the findings column.
+  const markers: StageMarker[] = result.findings.flatMap((finding, index) => {
+    const marker = getMarker(finding);
+    const belongsHere = active === "overview" || finding.tool === activeTab.tool;
+    return marker && belongsHere ? [{ number: index + 1, ...marker }] : [];
+  });
+
+  // Second image for the compare slider, when the tab has one.
+  const compare =
+    active === "ela" && result.ela?.image
+      ? { src: result.ela.image, label: "ELA", alt: "Error level analysis of the image" }
+      : active === "hidden" && result.hidden_pixels?.revealed_image
+        ? { src: result.hidden_pixels.revealed_image, label: "Revealed", alt: "The image with transparency switched off" }
+        : undefined;
+
+  // ---- The selected tab's details ------------------------------------------
+  const panel = {
+    overview: <OverviewPanel result={result} onOpen={(id) => select(id)} />,
+    metadata: result.metadata ? <MetadataPanel metadata={result.metadata} /> : null,
+    ela: <ElaPanel result={result} />,
+    jpeg: <JpegPanel result={result} />,
+    strings: <StringsPanel result={result} />,
+    hidden: <HiddenPixelsPanel result={result} />,
+    hashes: <HashesPanel result={result} />,
+  }[active];
+
+  return (
+    <div className="pb-20">
+      {/* =============== Case header =============== */}
+      <header className="flex items-end justify-between gap-8 pb-6 pt-8">
+        <div className="min-w-0">
+          {/* React escapes all text, so even a strange filename can never run as code. */}
+          <h1 className="truncate font-display text-3xl font-extrabold tracking-[-0.02em]">{result.file.filename}</h1>
+          <p className="mt-1 text-sm text-muted">
+            {result.file.width && result.file.height ? `${result.file.width} × ${result.file.height} px · ` : ""}
+            {formatBytes(result.file.size_bytes)} · {result.file.mime_type}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-8">
+          <div className="text-right">
+            <p className={`font-display text-2xl font-extrabold leading-none tracking-tight ${verdict.colour}`}>
+              {verdict.label}
+            </p>
+            <p className="mt-1 text-sm text-muted">
+              Risk score <span className="font-semibold text-ink">{result.risk_score}</span> / 100
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onReset}
+            className="rounded-md bg-iris px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-iris/90"
+          >
+            Analyse another image
+          </button>
+        </div>
+      </header>
+
+      {/* =============== Sub-navbar: the tool tabs (sticky under the navbar) =============== */}
+      <div className="sticky top-16 z-10 -mx-6 border-y border-line bg-paper/90 px-6 backdrop-blur">
+        <div role="tablist" aria-label="Analysis tools" className="flex gap-1 overflow-x-auto overflow-y-hidden">
+          {TABS.map((tab) => {
+            const isActive = tab.id === active;
+            const findings = tab.tool ? result.findings.filter((f) => f.tool === tab.tool) : [];
+            const worst = worstSeverity(findings);
+            const notApplicable = tab.notApplicable?.(result) ?? null;
+            return (
+              <button
+                key={tab.id}
+                ref={(el) => {
+                  tabRefs.current[tab.id] = el;
+                }}
+                type="button"
+                role="tab"
+                id={`result-tab-${tab.id}`}
+                aria-selected={isActive}
+                aria-controls="result-panel"
+                tabIndex={isActive ? 0 : -1}
+                onClick={() => select(tab.id)}
+                onKeyDown={onTabKey}
+                className={[
+                  "relative flex items-center gap-2 whitespace-nowrap px-4 py-3.5 font-display text-[15px] font-semibold transition-colors",
+                  isActive ? "text-ink" : notApplicable ? "text-muted/60 hover:text-muted" : "text-muted hover:text-ink",
+                ].join(" ")}
+              >
+                {tab.label}
+                {/* Dot = the most serious finding in this tab (info gets none). */}
+                {worst && worst !== "info" && (
+                  <>
+                    <span aria-hidden className={`size-2 rounded-full ${SEVERITY[worst].dot}`} />
+                    <span className="sr-only">({SEVERITY[worst].label} finding)</span>
+                  </>
+                )}
+                <span
+                  aria-hidden
+                  className={`absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-iris ${isActive ? "opacity-100" : "opacity-0"}`}
+                />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* =============== Main area + findings column =============== */}
+      <div className="mt-8 grid grid-cols-[minmax(0,1fr)_22rem] gap-10">
+        <div role="tabpanel" id="result-panel" aria-labelledby={`result-tab-${active}`} className="min-w-0 space-y-8">
+          <ImageStage
+            // key: start every compare slider in the middle again
+            key={active}
+            src={previewUrl}
+            alt="The image you uploaded"
+            markers={markers}
+            compare={compare}
+          />
+          {panel}
+        </div>
+
+        <aside aria-label="All findings" className="sticky top-36 self-start">
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-display text-lg font-bold">All findings</h2>
+            <span className="text-sm text-muted">{result.findings.length}</span>
+          </div>
+          <p className="mt-1 text-sm text-muted">{verdict.meaning}</p>
+          <div className="mt-4 max-h-[calc(100vh-14rem)] overflow-y-auto pr-1">
+            <FindingsList compact findings={result.findings} onSelect={(finding) => select(tabForTool(finding.tool))} />
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

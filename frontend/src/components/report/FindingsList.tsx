@@ -2,25 +2,22 @@
  * FindingsList.tsx  -  the numbered list of everything the tools found.
  *
  * WHAT IT DOES:
- *   Shows each Finding as: a yellow numbered tag, a title, a severity WORD
+ *   Shows each Finding as: a saffron numbered tag, a title, a severity WORD
  *   (not just a colour) and a plain-language explanation.
  *
  *   The numbers are not decoration: when a finding points at a spot on the
  *   image (see lib/markers.ts), a tag with the SAME number is drawn on the
  *   image, so you can match each finding to its location.
+ *
+ *   With `onSelect`, every finding becomes a button (the results screen uses
+ *   this to jump to the tab of the tool that made the finding).
+ *   `compact` hides the long explanations (for the narrow findings column).
  */
 
-import type { Finding, Severity } from "@/types/api";
+import { SEVERITY } from "@/lib/severity";
+import type { Finding } from "@/types/api";
 
-const SEVERITY: Record<Severity, { label: string; classes: string }> = {
-  info: { label: "Info", classes: "text-muted" },
-  low: { label: "Low", classes: "text-ok" },
-  medium: { label: "Medium", classes: "text-warn" },
-  high: { label: "High", classes: "text-bad" },
-  critical: { label: "Critical", classes: "text-bad" },
-};
-
-/** The yellow evidence tag. Also used on the image (see page.tsx). */
+/** The saffron evidence tag. Also drawn on the image. */
 export function EvidenceTag({ number, className = "" }: { number: number; className?: string }) {
   return (
     <span
@@ -31,29 +28,45 @@ export function EvidenceTag({ number, className = "" }: { number: number; classN
   );
 }
 
-export default function FindingsList({ findings }: { findings: Finding[] }) {
+interface FindingsListProps {
+  findings: Finding[];
+  onSelect?: (finding: Finding) => void;
+  compact?: boolean;
+}
+
+export default function FindingsList({ findings, onSelect, compact = false }: FindingsListProps) {
   if (findings.length === 0) {
-    return (
-      <p className="border-t border-line pt-4 text-sm leading-relaxed text-muted">
-        No analysis tools are connected yet, so there are no findings. They will appear here as the tools are
-        added.
-      </p>
-    );
+    return <p className="border-t border-line pt-4 text-sm leading-relaxed text-muted">No findings.</p>;
   }
 
   return (
     <ol className="flex flex-col">
       {findings.map((finding, index) => {
         const severity = SEVERITY[finding.severity];
-        return (
-          <li key={`${finding.tool}-${index}`} className="grid grid-cols-[1.5rem_1fr] gap-3 border-t border-line py-3">
+        const content = (
+          <>
             <EvidenceTag number={index + 1} />
-            <div>
-              <h3 className="text-sm font-semibold">
-                {finding.title} <span className={`ml-1 font-semibold ${severity.classes}`}>{severity.label}</span>
-              </h3>
-              <p className="mt-0.5 text-sm leading-relaxed text-muted">{finding.detail}</p>
-            </div>
+            <span className="block">
+              <span className="block text-sm font-semibold text-ink">
+                {finding.title} <span className={`ml-1 font-semibold ${severity.text}`}>{severity.label}</span>
+              </span>
+              {!compact && <span className="mt-0.5 block text-sm leading-relaxed text-muted">{finding.detail}</span>}
+            </span>
+          </>
+        );
+        return (
+          <li key={`${finding.tool}-${index}`} className="border-t border-line">
+            {onSelect ? (
+              <button
+                type="button"
+                onClick={() => onSelect(finding)}
+                className="grid w-full grid-cols-[1.5rem_1fr] gap-3 rounded-sm py-3 text-left transition-colors hover:bg-iris-soft/50"
+              >
+                {content}
+              </button>
+            ) : (
+              <div className="grid grid-cols-[1.5rem_1fr] gap-3 py-3">{content}</div>
+            )}
           </li>
         );
       })}
