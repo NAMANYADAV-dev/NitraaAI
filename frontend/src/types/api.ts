@@ -97,6 +97,86 @@ export interface MetadataResult {
   findings: Finding[];
 }
 
+/** Phase 2 JPEG quality tool <-> backend/app/services/forensics/jpeg_quality.py. */
+export interface JpegQualityResult {
+  /** false for PNG, WebP, ... (the tool does not apply). */
+  is_jpeg: boolean;
+  /** Best estimate, 1-100. `null` if not a JPEG or unreadable. */
+  estimated_quality: number | null;
+  /** true = standard tables at that quality; false = custom (camera or editor). */
+  standard_tables: boolean | null;
+  table_count: number;
+  /** Raw compression tables, 64 numbers each. */
+  luminance_table: number[] | null;
+  chrominance_table: number[] | null;
+  findings: Finding[];
+}
+
+/** One area with an unusual error level. x, y = its centre, 0 to 1. */
+export interface ElaHotspot {
+  x: number;
+  y: number;
+  /** How far it stands out from the typical level (higher = more). */
+  strength: number;
+}
+
+/** Phase 2 ELA tool <-> backend/app/services/forensics/ela.py. */
+export interface ElaResult {
+  applicable: boolean;
+  source_format: string | null;
+  resave_quality: number;
+  analysed_width: number | null;
+  analysed_height: number | null;
+  /** true = very large image was scaled down first (weakens ELA a little). */
+  downscaled: boolean;
+  max_error: number | null;
+  mean_error: number | null;
+  /** The ELA picture as "data:image/png;base64,...": usable as <img src>. */
+  image: string | null;
+  hotspots: ElaHotspot[];
+  findings: Finding[];
+}
+
+/** One run of readable text found in the file. Untrusted: show as text only. */
+export interface FoundString {
+  text: string;
+  /** Position in the file, in bytes from the start. */
+  offset: number;
+  /** "metadata" = a text block, "after-end" = after the image's end, "file" = whole-file scan. */
+  region: "metadata" | "after-end" | "file";
+}
+
+/** Phase 2 strings tool <-> backend/app/services/forensics/strings.py. */
+export interface StringsResult {
+  /** How many were found before the 300 cap. */
+  total_found: number;
+  strings: FoundString[];
+  /** Unusual web addresses only (format addresses like ns.adobe.com are left out). */
+  urls: string[];
+  emails: string[];
+  /** Text that looks like program code or shell commands. */
+  code_like: FoundString[];
+  /** Bytes after the image's end marker (never shown by viewers). */
+  bytes_after_end: number;
+  findings: Finding[];
+}
+
+/** Phase 2 hidden-pixels tool <-> backend/app/services/forensics/hidden_pixels.py. */
+export interface HiddenPixelsResult {
+  /** false for JPEG and other images without an alpha channel. */
+  has_transparency: boolean;
+  transparent_pixels: number;
+  /** 0.0 - 1.0 of the image that is fully invisible. */
+  transparent_share: number;
+  /** The plain colour most invisible pixels use, e.g. [0, 0, 0]. */
+  fill_colour: [number, number, number] | null;
+  distinct_colours: number;
+  hidden_content: boolean;
+  /** Image with transparency switched off, as a PNG data URL. Only when content was found. */
+  revealed_image: string | null;
+  findings: Finding[];
+}
+
 /** Everything we found out about one image. */
 export interface AnalysisResult {
   file: FileInfo;
@@ -104,6 +184,10 @@ export interface AnalysisResult {
   /** Each tool's full result. `null` = that tool did not run. */
   digest: DigestResult | null;
   metadata: MetadataResult | null;
+  jpeg_quality: JpegQualityResult | null;
+  ela: ElaResult | null;
+  strings: StringsResult | null;
+  hidden_pixels: HiddenPixelsResult | null;
   /** 0 = nothing suspicious ... 100 = very dangerous. */
   risk_score: number;
   verdict: Verdict;

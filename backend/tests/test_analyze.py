@@ -56,7 +56,7 @@ def test_valid_png_is_accepted(client, png_bytes):
     assert len(body["file"]["sha256"]) == 64
     # The metadata tool ran. Our test PNG has no EXIF, so it reports that:
     assert body["metadata"]["has_exif"] is False
-    assert [f["title"] for f in body["findings"]] == ["No camera metadata found"]
+    assert "No camera metadata found" in [f["title"] for f in body["findings"]]
     # No scoring engine yet, so these stay at their defaults:
     assert body["risk_score"] == 0
     assert body["verdict"] == "unchecked"  # no overall verdict yet, so no all-clear
@@ -116,6 +116,167 @@ def test_wrong_extension_is_flagged(client, jpeg_bytes):
     assert body["digest"]["extension_matches"] is False
     titles = {f["title"]: f["severity"] for f in body["findings"]}
     assert titles["Name says .png, but the file is really image/jpeg"] == "medium"
+
+
+# ------------------------------------------------------------ jpeg quality --
+def _jpeg_at(quality: int) -> bytes:
+    """A small JPEG saved at a known quality (with some detail to compress)."""
+    import io
+
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    Image.radial_gradient("L").convert("RGB").resize((64, 48)).save(buffer, "JPEG", quality=quality)
+    return buffer.getvalue()
+
+
+def test_jpeg_quality_is_estimated(client):
+    body = post_file(client, "photo.jpg", _jpeg_at(90), "image/jpeg").json()
+    assert body["jpeg_quality"]["is_jpeg"] is True
+    assert body["jpeg_quality"]["estimated_quality"] == 90
+    assert body["jpeg_quality"]["standard_tables"] is True
+    assert len(body["jpeg_quality"]["luminance_table"]) == 64
+    titles = [f["title"] for f in body["findings"]]
+    assert "Last saved at JPEG quality 90" in titles
+    assert "Strongly compressed" not in titles
+
+
+def test_low_jpeg_quality_is_flagged(client):
+    body = post_file(client, "photo.jpg", _jpeg_at(40), "image/jpeg").json()
+    titles = {f["title"]: f["severity"] for f in body["findings"]}
+    assert titles["Strongly compressed"] == "low"
+
+
+def test_jpeg_quality_skips_png(client, png_bytes):
+    body = post_file(client, "pic.png", png_bytes).json()
+    assert body["jpeg_quality"]["is_jpeg"] is False
+    assert body["jpeg_quality"]["estimated_quality"] is None
+
+
+# --------------------------------------------------------------------- ELA --
+def _photo_jpeg(paste_patch: bool) -> bytes:
+    """A 640x480 'photo' (gradient + mild noise) saved 3 times at quality 80
+    so it settles. Optionally a fresh noisy patch is pasted at x 400-520,
+    y 100-200 (centre x=0.719, y=0.312) before the final save."""
+    import io
+
+    import numpy as np
+    from PIL import Image, ImageFilter
+
+    rng = np.random.default_rng(1)
+    yy, xx = np.mgrid[0:480, 0:640]
+    base = np.stack([xx / 640 * 200 + 30, yy / 480 * 180 + 40, (xx + yy) / 1120 * 150 + 60], axis=2)
+    photo = Image.fromarray(np.clip(base + rng.normal(0, 6, base.shape), 0, 255).astype(np.uint8))
+    photo = photo.filter(ImageFilter.GaussianBlur(1))
+
+    def resave(img: Image.Image) -> tuple[Image.Image, bytes]:
+        buffer = io.BytesIO()
+        img.save(buffer, "JPEG", quality=80)
+        buffer.seek(0)
+        return Image.open(buffer).convert("RGB"), buffer.getvalue()
+
+    for _ in range(3):
+        photo, data = resave(photo)
+    if paste_patch:
+        patch = Image.fromarray(rng.integers(60, 200, (100, 120, 3), dtype=np.uint8)).filter(ImageFilter.GaussianBlur(1))
+        photo.paste(patch, (400, 100))
+        photo, data = resave(photo)
+    return data
+
+
+def test_ela_finds_pasted_area(client):
+    body = post_file(client, "edited.jpg", _photo_jpeg(paste_patch=True), "image/jpeg").json()
+    ela = body["ela"]
+    assert ela["applicable"] is True
+    assert ela["image"].startswith("data:image/png;base64,")
+    assert len(ela["hotspots"]) == 1
+    # The marker must land on the pasted patch (within 5% of the image size).
+    marker = next(f for f in body["findings"] if f["tool"] == "ela" and f["evidence"])["evidence"]["marker"]
+    assert abs(marker["x"] - 0.719) < 0.05 and abs(marker["y"] - 0.312) < 0.05
+
+
+def test_ela_quiet_on_unedited_photo(client):
+    body = post_file(client, "clean.jpg", _photo_jpeg(paste_patch=False), "image/jpeg").json()
+    assert body["ela"]["hotspots"] == []
+    assert "No area stands out in error level analysis" in [f["title"] for f in body["findings"]]
+
+
+# ----------------------------------------------------------------- strings --
+def test_strings_clean_jpeg_has_no_junk(client, jpeg_bytes):
+    """Only text blocks are read, so a plain JPEG gives no junk strings."""
+    strings = post_file(client, "photo.jpg", jpeg_bytes, "image/jpeg").json()["strings"]
+    assert strings["total_found"] == 0
+    assert strings["bytes_after_end"] == 0
+
+
+def _code_payload() -> bytes:
+    """A harmless PHP-style command line for the test, glued together from
+    pieces at run time.
+
+    WHY PIECES: written out in one piece in this source file, it looks
+    exactly like a PHP "web shell", and Windows Defender quarantines (deletes)
+    the whole test file. Built at run time, the file contains no such text,
+    but the test still sends the real-looking payload to our tool.
+    """
+    return "".join(["<", "?", "ph", "p ", "sys", "tem", "('id'); ", "?", ">"]).encode()
+
+
+def test_strings_flags_code_hidden_after_image(client, jpeg_bytes):
+    """A command added after the end of a real JPEG: the upload is still a
+    valid image (passes the gate) but must be flagged loudly."""
+    payload = _code_payload()
+    body = post_file(client, "photo.jpg", jpeg_bytes + payload, "image/jpeg").json()
+    assert body["strings"]["bytes_after_end"] == len(payload)
+    assert body["strings"]["code_like"][0]["region"] == "after-end"
+    titles = {f["title"]: f["severity"] for f in body["findings"]}
+    assert titles["Code or commands hidden inside the image"] == "high"
+    assert titles[f"{len(payload)} bytes hidden after the end of the image"] == "medium"
+
+
+# ----------------------------------------------------------- hidden pixels --
+def _png(img) -> bytes:
+    import io
+
+    buffer = io.BytesIO()
+    img.save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def test_hidden_pixels_finds_hidden_text(client):
+    """Text drawn in the colour channels, then the right half made fully
+    transparent: invisible in a viewer, but the tool must find it."""
+    import numpy as np
+    from PIL import Image, ImageDraw
+
+    canvas = Image.new("RGB", (200, 150), (240, 240, 240))
+    ImageDraw.Draw(canvas).text((120, 60), "SECRET 1234", fill=(10, 10, 10))
+    rgba = np.dstack([np.asarray(canvas), np.full((150, 200), 255, np.uint8)])
+    rgba[:, 100:, 3] = 0  # right half invisible
+
+    body = post_file(client, "logo.png", _png(Image.fromarray(rgba, "RGBA"))).json()
+    hidden = body["hidden_pixels"]
+    assert hidden["hidden_content"] is True
+    assert hidden["revealed_image"].startswith("data:image/png;base64,")
+    finding = next(f for f in body["findings"] if f["tool"] == "hidden-pixels")
+    assert finding["severity"] == "medium"
+    assert finding["evidence"]["marker"]["x"] > 0.5  # the text is in the right half
+
+
+def test_hidden_pixels_normal_logo_is_fine(client):
+    """A normal transparent logo: invisible area filled with one colour."""
+    from PIL import Image, ImageDraw
+
+    logo = Image.new("RGBA", (200, 150), (0, 0, 0, 0))
+    ImageDraw.Draw(logo).ellipse((50, 25, 150, 125), fill=(220, 30, 30, 255))
+    hidden = post_file(client, "logo.png", _png(logo)).json()["hidden_pixels"]
+    assert hidden["has_transparency"] is True
+    assert hidden["hidden_content"] is False
+    assert hidden["revealed_image"] is None
+
+
+def test_hidden_pixels_skips_jpeg(client, jpeg_bytes):
+    hidden = post_file(client, "photo.jpg", jpeg_bytes, "image/jpeg").json()["hidden_pixels"]
+    assert hidden["has_transparency"] is False
 
 
 def test_filename_is_cleaned(client, png_bytes):

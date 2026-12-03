@@ -26,7 +26,11 @@ from pydantic import BaseModel, Field
 
 from app.schemas.finding import Finding
 from app.services.forensics.digest import DigestResult
+from app.services.forensics.ela import ElaResult
+from app.services.forensics.hidden_pixels import HiddenPixelsResult
+from app.services.forensics.jpeg_quality import JpegQualityResult
 from app.services.forensics.metadata import MetadataResult
+from app.services.forensics.strings import StringsResult
 
 
 class Verdict(str, Enum):
@@ -75,6 +79,19 @@ class AnalysisResult(BaseModel):
 
     # Phase 2: EXIF metadata (camera, software, dates, GPS, all tags).
     metadata: MetadataResult | None = None
+
+    # Phase 2: estimated JPEG quality and the raw compression tables.
+    # (Present for every image; `is_jpeg` is False for PNG, WebP, ...)
+    jpeg_quality: JpegQualityResult | None = None
+
+    # Phase 2: Error Level Analysis (ELA picture + hotspots with markers).
+    ela: ElaResult | None = None
+
+    # Phase 2: readable text inside the file (addresses, code, hidden data).
+    strings: StringsResult | None = None
+
+    # Phase 2: content hidden under fully transparent pixels (+ revealed image).
+    hidden_pixels: HiddenPixelsResult | None = None
 
     # Overall risk: 0 = nothing suspicious ... 100 = very dangerous.
     # `ge`/`le` make Pydantic reject numbers outside 0-100.

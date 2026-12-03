@@ -7,7 +7,10 @@ WHAT IT DOES:
     3. Builds and returns an `AnalysisResult` (schemas/analysis.py)
 
 TOOLS CONNECTED SO FAR:
-    Phase 2: digest (hashes + extension check), metadata (EXIF)
+    Phase 2: digest (hashes + extension check), metadata (EXIF),
+             JPEG quality estimate, ELA (error level analysis),
+             strings (readable text hidden in the bytes),
+             hidden pixels (content under transparent pixels)
     Each new tool is called in step 3 below: it adds its Findings to the
     shared list and stores its full result in its own field.
     The risk score and verdict stay at their defaults (0, "unchecked") until
@@ -23,7 +26,11 @@ from fastapi.concurrency import run_in_threadpool
 from app.core.file_validation import read_upload, validate_image
 from app.schemas.analysis import AnalysisResult
 from app.services.forensics.digest import analyze_digest
+from app.services.forensics.ela import analyze_ela
+from app.services.forensics.hidden_pixels import analyze_hidden_pixels
+from app.services.forensics.jpeg_quality import analyze_jpeg_quality
 from app.services.forensics.metadata import analyze_metadata
+from app.services.forensics.strings import analyze_strings
 
 # A router is a group of related endpoints. main.py plugs it into the app
 # with the prefix "/api", so the full address is /api/analyze.
@@ -58,6 +65,28 @@ async def analyze_image(
     # Phase 2 - metadata (EXIF): camera, software, dates, GPS.
     result.metadata = await run_in_threadpool(analyze_metadata, data)
     result.findings.extend(result.metadata.findings)
+
+    # Phase 2 - JPEG quality: how hard the image was compressed when last
+    # saved. (ELA, the next tool, will use this estimate.)
+    result.jpeg_quality = await run_in_threadpool(analyze_jpeg_quality, data)
+    result.findings.extend(result.jpeg_quality.findings)
+
+    # Phase 2 - ELA: re-save at quality 90 and look for areas that change
+    # differently. Its hotspot findings carry a `marker`, which places the
+    # numbered saffron tag on that spot of the image in the browser.
+    result.ela = await run_in_threadpool(analyze_ela, data)
+    result.findings.extend(result.ela.findings)
+
+    # Phase 2 - strings: readable text in the file's text blocks and after
+    # the end of the image (code, addresses, hidden data). Uses the REAL type
+    # to know how to walk the file's structure.
+    result.strings = await run_in_threadpool(analyze_strings, data, file_info.mime_type)
+    result.findings.extend(result.strings.findings)
+
+    # Phase 2 - hidden pixels: pictures kept in invisible (alpha = 0) pixels.
+    # Does nothing for JPEGs, which have no transparency.
+    result.hidden_pixels = await run_in_threadpool(analyze_hidden_pixels, data)
+    result.findings.extend(result.hidden_pixels.findings)
 
     # `risk_score` and `verdict` keep their defaults (0 and "unchecked")
     # until the scoring engine is written.

@@ -71,6 +71,11 @@ dependencies = [
     # (The full `exiftool` program is added to Docker for deeper reads later;
     # exifread is the part that always works, even on your PC.)
     "exifread>=3.0",
+
+    # NumPy: fast maths on whole arrays of numbers. An image is just a big
+    # grid of pixel numbers, so ELA (and later noise, clone and PCA checks)
+    # compare millions of pixels in one step instead of one by one.
+    "numpy>=2.0",
 ]
 
 # Libraries needed only while DEVELOPING (not on the live server).
