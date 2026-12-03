@@ -277,6 +277,8 @@ def test_hidden_pixels_normal_logo_is_fine(client):
 def test_hidden_pixels_skips_jpeg(client, jpeg_bytes):
     hidden = post_file(client, "photo.jpg", jpeg_bytes, "image/jpeg").json()["hidden_pixels"]
     assert hidden["has_transparency"] is False
+    # ...but the hidden-pixel view is still made, so the user can see the answer.
+    assert hidden["pixel_map"].startswith("data:image/png;base64,")
 
 
 def test_filename_is_cleaned(client, png_bytes):

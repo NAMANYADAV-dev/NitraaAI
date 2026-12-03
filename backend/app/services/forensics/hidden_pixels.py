@@ -62,7 +62,43 @@ class HiddenPixelsResult(BaseModel):
     hidden_content: bool = False
     # The whole image with transparency switched off, as a PNG data URL.
     revealed_image: str | None = None
+    # The "hidden-pixel view", made for EVERY image (see _pixel_map below):
+    # visible pixels faded over a checkerboard, invisible pixels at full colour.
+    pixel_map: str | None = None
     findings: list[Finding] = Field(default_factory=list)
+
+
+# Two greys for the checkerboard that means "this is see-through".
+CHECKER_LIGHT, CHECKER_DARK, CHECKER_SIZE = 200, 178, 12
+# How strongly VISIBLE pixels show in the hidden-pixel view (0 = not at all).
+VISIBLE_STRENGTH = 0.25
+
+
+def _pixel_map(rgba: Image.Image) -> str:
+    """The hidden-pixel view, as a PNG data URL (at most 900 px).
+
+    Every pixel is drawn over a grey checkerboard:
+      - VISIBLE pixels (any opacity) at only 25% strength, so the normal
+        picture becomes a faint ghost
+      - fully INVISIBLE pixels (alpha 0) at 100% strength, with the colour
+        they secretly store
+    So anything hidden jumps out as solid colour, and an image with nothing
+    hidden (like every JPEG) looks like a faint ghost on the checkerboard.
+    """
+    small = rgba.copy()
+    # NEAREST keeps exact values: blending would mix hidden and visible pixels.
+    small.thumbnail((PREVIEW_MAX_SIDE, PREVIEW_MAX_SIDE), Image.Resampling.NEAREST)
+    pixels = np.asarray(small).astype(np.float32)
+    rgb, alpha = pixels[..., :3], pixels[..., 3]
+
+    height, width = alpha.shape
+    yy, xx = np.mgrid[0:height, 0:width]
+    checker = np.where(((yy // CHECKER_SIZE) + (xx // CHECKER_SIZE)) % 2 == 0, CHECKER_LIGHT, CHECKER_DARK)
+    checker = np.repeat(checker[..., None], 3, axis=2).astype(np.float32)
+
+    strength = np.where(alpha == 0, 1.0, VISIBLE_STRENGTH)[..., None]
+    view = checker * (1 - strength) + rgb * strength
+    return _data_url(np.clip(view, 0, 255).astype(np.uint8))
 
 
 def _data_url(rgb: np.ndarray) -> str:
@@ -82,9 +118,9 @@ def analyze_hidden_pixels(data: bytes) -> HiddenPixelsResult:
         with Image.open(io.BytesIO(data)) as img:
             # Only images with an alpha channel (or a "transparent colour"
             # in their palette) can hide anything this way.
-            if img.mode not in ("RGBA", "LA", "PA", "RGBa", "La") and "transparency" not in img.info:
-                return result
+            transparent_kind = img.mode in ("RGBA", "LA", "PA", "RGBa", "La") or "transparency" in img.info
             # Turn it the way the browser shows it, so markers line up.
+            # (Images without transparency become fully solid RGBA.)
             rgba = ImageOps.exif_transpose(img).convert("RGBA")
     except Exception:
         return result
@@ -94,6 +130,12 @@ def analyze_hidden_pixels(data: bytes) -> HiddenPixelsResult:
     if rgba.width * rgba.height > MAX_ANALYSIS_PIXELS:
         factor = (MAX_ANALYSIS_PIXELS / (rgba.width * rgba.height)) ** 0.5
         rgba = rgba.resize((int(rgba.width * factor), int(rgba.height * factor)), Image.Resampling.NEAREST)
+
+    # The hidden-pixel view is made for every image, so the user can always
+    # SEE the answer, not only read it.
+    result.pixel_map = _pixel_map(rgba)
+    if not transparent_kind:
+        return result
 
     pixels = np.asarray(rgba)              # shape: height x width x 4
     rgb, alpha = pixels[..., :3], pixels[..., 3]

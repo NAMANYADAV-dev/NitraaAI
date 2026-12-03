@@ -174,6 +174,9 @@ export interface HiddenPixelsResult {
   hidden_content: boolean;
   /** Image with transparency switched off, as a PNG data URL. Only when content was found. */
   revealed_image: string | null;
+  /** The "hidden-pixel view", for EVERY image: visible pixels faded over a
+   *  checkerboard, invisible pixels in full colour. PNG data URL. */
+  pixel_map: string | null;
   findings: Finding[];
 }
 

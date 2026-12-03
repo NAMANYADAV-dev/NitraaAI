@@ -36,13 +36,9 @@ export const TABS: TabInfo[] = [
     notApplicable: (r) => (r.jpeg_quality?.is_jpeg ? null : `This is a ${r.file.format ?? "non-JPEG"} file, so it has no JPEG compression tables.`),
   },
   { id: "strings", label: "Strings", tool: "strings" },
-  {
-    id: "hidden",
-    label: "Hidden pixels",
-    tool: "hidden-pixels",
-    notApplicable: (r) =>
-      r.hidden_pixels?.has_transparency ? null : "This image has no transparency, so nothing can hide under invisible pixels.",
-  },
+  // Never "not applicable": its tab always gives a clear answer for the
+  // image ("no hidden pixels, because...") plus a hands-on example.
+  { id: "hidden", label: "Hidden pixels", tool: "hidden-pixels" },
   { id: "hashes", label: "Hashes", tool: "digest" },
 ];
 

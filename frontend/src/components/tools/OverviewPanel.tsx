@@ -25,7 +25,7 @@ function quietSummary(id: TabId, r: AnalysisResult): string {
     case "strings":
       return `${r.strings?.total_found ?? 0} text strings found`;
     case "hidden":
-      return r.hidden_pixels?.has_transparency ? "Transparency checked" : "No transparency";
+      return r.hidden_pixels?.hidden_content ? "Hidden pixels found" : "No hidden pixels";
     case "hashes":
       return `SHA-256 ${r.file.sha256.slice(0, 12)}…`;
     default:

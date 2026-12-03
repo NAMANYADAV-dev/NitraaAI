@@ -86,8 +86,12 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
   const compare =
     active === "ela" && result.ela?.image
       ? { src: result.ela.image, label: "ELA", alt: "Error level analysis of the image" }
-      : active === "hidden" && result.hidden_pixels?.revealed_image
-        ? { src: result.hidden_pixels.revealed_image, label: "Revealed", alt: "The image with transparency switched off" }
+      : active === "hidden" && result.hidden_pixels?.pixel_map
+        ? {
+            src: result.hidden_pixels.pixel_map,
+            label: "Hidden view",
+            alt: "Hidden-pixel view: visible pixels faded, invisible pixels in full colour",
+          }
         : undefined;
 
   // ---- The selected tab's details ------------------------------------------
