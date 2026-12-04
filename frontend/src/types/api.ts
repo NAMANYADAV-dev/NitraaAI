@@ -117,6 +117,10 @@ export interface MetadataResult {
   gps: GpsPosition | null;
   /** From the image header: filled even when there is no EXIF. */
   file: FileStructureResult;
+  /** Values worked out from several tags (exiftool's "Composite" group),
+   *  e.g. { "Megapixels": "12.0", "Light Value": "8.2" }. Lines whose
+   *  inputs were missing or nonsense are simply not there. */
+  composite: Record<string, string>;
   /** Every readable tag, e.g. { "Image Make": "OPPO" }. */
   tags: Record<string, string>;
   findings: Finding[];

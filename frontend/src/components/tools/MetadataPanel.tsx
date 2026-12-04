@@ -6,12 +6,15 @@
  *     1. Key facts: camera, software, date taken, date last saved.
  *     2. Location: the GPS position, with a link that opens it on
  *        OpenStreetMap (a free map, no account needed).
- *     3. How the file is stored (the "File" group): encoding, colour
+ *     3. Worked out from the tags (the "Composite" group): megapixels,
+ *        35 mm equivalent, light value, full dates ... values no single
+ *        tag holds, computed by the backend (composite.py).
+ *     4. How the file is stored (the "File" group): encoding, colour
  *        sub-sampling, bit depth ... read from the image header, so it is
  *        shown even when the photo has no EXIF.
- *     4. All tags: every EXIF tag in a table, folded away by default
+ *     5. All tags: every EXIF tag in a table, folded away by default
  *        inside a native <details> element ("Show all 42 tags").
- *   If the photo had no EXIF at all, parts 1, 2 and 4 become one short note.
+ *   If the photo had no EXIF at all, parts 1, 2, 3 and 5 become one short note.
  *
  * SAFETY:
  *   Every value here was written by whoever made the file, so it is
@@ -64,15 +67,15 @@ function fileRows(file: FileStructureResult): [string, string, string | null][] 
   return rows;
 }
 
-/** Part 3: how the picture itself is stored. Hidden for formats we do not read yet. */
-function FileGroup({ file }: { file: FileStructureResult }) {
-  if (!file?.format) return null;
-  const rows = fileRows(file);
+/** A titled group of [label, value, note] rows in two columns. Used by the
+ *  Composite group and the File group so both look the same. */
+function DetailGroup({ title, aside, rows }: { title: string; aside: string; rows: [string, string, string | null][] }) {
+  if (rows.length === 0) return null;
   return (
     <div className="mt-6 border-t border-line pt-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-semibold text-ink">How the file is stored</h3>
-        <p className="text-sm text-muted">{file.format} header</p>
+        <h3 className="font-semibold text-ink">{title}</h3>
+        <p className="text-sm text-muted">{aside}</p>
       </div>
       <dl className="mt-2 grid gap-x-10 md:grid-cols-2">
         {rows.map(([label, value, note]) => (
@@ -85,6 +88,39 @@ function FileGroup({ file }: { file: FileStructureResult }) {
       </dl>
     </div>
   );
+}
+
+/**
+ * A one-line note for some composite values, saying what the number means.
+ * Light Value is turned into a plain description of the scene brightness,
+ * so a reader can compare it with what the picture shows.
+ */
+function compositeNote(name: string, value: string): string | null {
+  if (name === "Light Value") {
+    const lv = Number(value);
+    if (!Number.isFinite(lv)) return null;
+    const scene =
+      lv >= 12 ? "bright daylight" : lv >= 9 ? "daylight in shade or overcast" : lv >= 5 ? "indoors" : lv >= 2 ? "dim light" : "night";
+    return `Scene brightness: about ${scene}. Should match what the picture shows.`;
+  }
+  if (name === "Scale Factor To 35 mm Equivalent") return "Phone cameras are usually about 4 to 7.";
+  if (name === "Date/Time Original") return "Taken, with sub-seconds and time zone.";
+  if (name === "Hyperfocal Distance") return "Focused here, everything from half this distance to the horizon is sharp.";
+  return null;
+}
+
+/** Part 3: values worked out from several tags (exiftool's Composite group). */
+function CompositeGroup({ composite }: { composite: Record<string, string> }) {
+  const rows = Object.entries(composite ?? {}).map(
+    ([name, value]) => [name, value, compositeNote(name, value)] as [string, string, string | null],
+  );
+  return <DetailGroup title="Worked out from the tags" aside="Composite values" rows={rows} />;
+}
+
+/** Part 4: how the picture itself is stored. Hidden for formats we do not read yet. */
+function FileGroup({ file }: { file: FileStructureResult }) {
+  if (!file?.format) return null;
+  return <DetailGroup title="How the file is stored" aside={`${file.format} header`} rows={fileRows(file)} />;
 }
 
 export default function MetadataPanel({ metadata }: { metadata: MetadataResult }) {
@@ -158,10 +194,13 @@ export default function MetadataPanel({ metadata }: { metadata: MetadataResult }
             </div>
           </div>
 
-          {/* ================= 3. How the file is stored ================= */}
+          {/* ================= 3. Worked out from the tags ================= */}
+          <CompositeGroup composite={metadata.composite} />
+
+          {/* ================= 4. How the file is stored ================= */}
           <FileGroup file={metadata.file} />
 
-          {/* ================= 4. All tags ================= */}
+          {/* ================= 5. All tags ================= */}
           {/* <details> is the browser's own open/close box: keyboard and
               screen-reader friendly with no extra code. */}
           <details className="group mt-6 border-t border-line pt-4">
