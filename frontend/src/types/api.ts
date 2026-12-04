@@ -103,6 +103,19 @@ export interface FileStructureResult {
   interlaced: boolean | null;
 }
 
+/** The camera maker's private EXIF block
+ *  <-> backend/app/services/forensics/maker_notes.py. */
+export interface MakerNotesResult {
+  present: boolean;
+  /** Bytes in the block. */
+  size: number;
+  /** Maker named by the block's signature, e.g. "Nikon". `null` = no signature. */
+  signature_maker: string | null;
+  /** Values exifread could decode, e.g. { "ShutterCount": "12345" }. Untrusted text. */
+  tags: Record<string, string>;
+  findings: Finding[];
+}
+
 /** Phase 2 metadata tool <-> backend/app/services/forensics/metadata.py.
  *  All text here comes from inside the photo: untrusted, show it as text only. */
 export interface MetadataResult {
@@ -121,6 +134,8 @@ export interface MetadataResult {
    *  e.g. { "Megapixels": "12.0", "Light Value": "8.2" }. Lines whose
    *  inputs were missing or nonsense are simply not there. */
   composite: Record<string, string>;
+  /** The camera maker's private block (signature, decoded values). */
+  maker_notes: MakerNotesResult;
   /** Every readable tag, e.g. { "Image Make": "OPPO" }. */
   tags: Record<string, string>;
   findings: Finding[];

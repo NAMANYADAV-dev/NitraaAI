@@ -12,9 +12,13 @@
  *     4. How the file is stored (the "File" group): encoding, colour
  *        sub-sampling, bit depth ... read from the image header, so it is
  *        shown even when the photo has no EXIF.
- *     5. All tags: every EXIF tag in a table, folded away by default
+ *     5. Maker notes: the camera maker's private block. Which maker's
+ *        signature it carries (and whether that fits the Make tag), its
+ *        size, and any values that could be decoded (maker_notes.py).
+ *        Hidden when the photo has none; the findings already say so.
+ *     6. All tags: every EXIF tag in a table, folded away by default
  *        inside a native <details> element ("Show all 42 tags").
- *   If the photo had no EXIF at all, parts 1, 2, 3 and 5 become one short note.
+ *   If the photo had no EXIF at all, parts 1, 2, 3, 5 and 6 become one short note.
  *
  * SAFETY:
  *   Every value here was written by whoever made the file, so it is
@@ -25,7 +29,7 @@
  *   No state or browser actions, so it needs no "use client".
  */
 
-import type { FileStructureResult, MetadataResult } from "@/types/api";
+import type { FileStructureResult, MakerNotesResult, MetadataResult } from "@/types/api";
 
 /** One row of the key facts: a label and its value (or "Not recorded"). */
 function Fact({ label, value }: { label: string; value: string | null }) {
@@ -123,6 +127,63 @@ function FileGroup({ file }: { file: FileStructureResult }) {
   return <DetailGroup title="How the file is stored" aside={`${file.format} header`} rows={fileRows(file)} />;
 }
 
+/**
+ * Part 5: the camera maker's private block. A summary (signature, size,
+ * decoded count) in the shared layout, then the decoded values in a small
+ * scrolling table, since some cameras give a hundred or more.
+ */
+function MakerNotesGroup({ notes }: { notes: MakerNotesResult | undefined }) {
+  if (!notes?.present) return null;
+  // The backend raises a MEDIUM finding when the signature's brand does not
+  // fit the Make tag; mirror that next to the signature itself.
+  const mismatch = notes.findings.some((f) => f.severity === "medium");
+  const decoded = Object.entries(notes.tags);
+
+  const rows: [string, string, string | null][] = [
+    [
+      "Signature",
+      notes.signature_maker ?? "None",
+      mismatch
+        ? "Does not match the camera's Make tag: the metadata was probably edited."
+        : notes.signature_maker
+          ? "Fits the camera's Make tag."
+          : "This maker stores a plain list of values with no name at the start (Canon, Samsung, most phones).",
+    ],
+    ["Size", `${notes.size.toLocaleString()} bytes`, null],
+    [
+      "Decoded values",
+      String(decoded.length),
+      decoded.length === 0 ? "This maker's private format cannot be decoded yet. The block itself is kept." : null,
+    ],
+  ];
+
+  return (
+    <>
+      <DetailGroup title="Maker notes" aside="Camera maker's private data" rows={rows} />
+      {decoded.length > 0 && (
+        <div className="mt-3 max-h-72 overflow-auto rounded-sm border border-line">
+          <table className="w-full text-left text-sm">
+            <thead className="sticky top-0 bg-paper">
+              <tr>
+                <th scope="col" className="px-4 py-2.5 font-semibold">Value</th>
+                <th scope="col" className="px-4 py-2.5 font-semibold">Reads</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {decoded.map(([name, value]) => (
+                <tr key={name}>
+                  <td className="whitespace-nowrap px-4 py-2 align-top text-muted">{name}</td>
+                  <td className="break-all px-4 py-2 font-mono text-xs text-ink">{value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function MetadataPanel({ metadata }: { metadata: MetadataResult }) {
   const tagEntries = Object.entries(metadata.tags);
   const device =
@@ -200,7 +261,10 @@ export default function MetadataPanel({ metadata }: { metadata: MetadataResult }
           {/* ================= 4. How the file is stored ================= */}
           <FileGroup file={metadata.file} />
 
-          {/* ================= 5. All tags ================= */}
+          {/* ================= 5. Maker notes ================= */}
+          <MakerNotesGroup notes={metadata.maker_notes} />
+
+          {/* ================= 6. All tags ================= */}
           {/* <details> is the browser's own open/close box: keyboard and
               screen-reader friendly with no extra code. */}
           <details className="group mt-6 border-t border-line pt-4">
