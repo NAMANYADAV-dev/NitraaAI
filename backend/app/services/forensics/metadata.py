@@ -46,6 +46,7 @@ from app.services.forensics.composite import fmt_dms as _dms
 from app.services.forensics.composite import fmt_exposure as _exposure
 from app.services.forensics.composite import fmt_num as _num
 from app.services.forensics.file_structure import FileStructureResult, analyze_file_structure
+from app.services.forensics.maker_notes import MakerNotesResult, analyze_maker_notes
 
 TOOL = "metadata"
 
@@ -103,6 +104,8 @@ class MetadataResult(BaseModel):
     # Values worked out from several tags (exiftool's "Composite" group),
     # e.g. {"Megapixels": "12.0", "Light Value": "8.2"}. See composite.py.
     composite: dict[str, str] = Field(default_factory=dict)
+    # The camera maker's private block: signature, decoded values, findings.
+    maker_notes: MakerNotesResult = Field(default_factory=MakerNotesResult)
     # Every readable tag, e.g. {"Image Make": "OPPO", "EXIF ISOSpeedRatings": "100"}
     tags: dict[str, str] = Field(default_factory=dict)
     findings: list[Finding] = Field(default_factory=list)
@@ -220,6 +223,11 @@ def _read_gps(raw: dict[str, Any]) -> GpsPosition | None:
     return GpsPosition(latitude=round(lat, 6), longitude=round(lon, 6))
 
 
+def _is_maker_note(name: str) -> bool:
+    """The raw maker-note block or a value decoded from it."""
+    return name == "EXIF MakerNote" or name.startswith("MakerNote ")
+
+
 def _sniff_mime(data: bytes) -> str | None:
     """Tell JPEG from PNG by the first bytes (the "magic number"), so this
     tool does not need the upload's mime type passed in."""
@@ -287,16 +295,18 @@ def analyze_metadata(data: bytes) -> MetadataResult:
     """Read the EXIF metadata of an image (already checked by the security
     gate) and turn it into facts + findings."""
 
-    # 1. Read the raw tags. details=False skips the huge, mostly unreadable
-    #    maker notes; extract_thumbnail=False skips the embedded preview image
-    #    (Phase 3 compares that thumbnail separately).
-    try:
-        raw: dict[str, Any] = exifread.process_file(
-            io.BytesIO(data), details=False, extract_thumbnail=False
-        )
-    except Exception:
-        # A broken or hostile EXIF block: treat it as "no metadata".
-        raw = {}
+    # 1. Read the raw tags. details=True also reads the maker notes (see
+    #    maker_notes.py); extract_thumbnail=False skips the embedded preview
+    #    image (Phase 3 compares that thumbnail separately).
+    #    A maker note is the part most likely to be broken, so if reading it
+    #    fails we read again without it rather than lose ALL the metadata.
+    raw: dict[str, Any] = {}
+    for details in (True, False):
+        try:
+            raw = exifread.process_file(io.BytesIO(data), details=details, extract_thumbnail=False)
+            break
+        except Exception:
+            raw = {}  # a broken or hostile EXIF block: try the simpler read, then give up
 
     result = MetadataResult()
 
@@ -306,9 +316,15 @@ def analyze_metadata(data: bytes) -> MetadataResult:
         result.file = analyze_file_structure(data, mime)
 
     # 2. Keep every readable tag as clean, readable text (for the "show all"
-    #    table): fractions become 1.7, 5.6 mm, 1/100 and so on.
-    for name, value in list(raw.items())[:MAX_TAGS]:
+    #    table): fractions become 1.7, 5.6 mm, 1/100 and so on. The maker
+    #    note is left out here: its raw bytes are a long unreadable list, and
+    #    its decoded values have their own group (2c).
+    standard = [(n, v) for n, v in raw.items() if not _is_maker_note(str(n))]
+    for name, value in standard[:MAX_TAGS]:
         result.tags[_clean(name)] = _clean(_readable(str(name), value))
+
+    # 2c. Maker notes: the camera maker's private block (see maker_notes.py).
+    result.maker_notes = analyze_maker_notes(raw, result.tags.get("Image Make"))
 
     # 2b. Composite values (image size, light value, full dates ...). Image
     #     size comes from the header, so this can fill even without EXIF.
@@ -429,5 +445,8 @@ def analyze_metadata(data: bytes) -> MetadataResult:
 
     # File group checks (progressive JPEG, header size vs EXIF size).
     result.findings.extend(_file_findings(result))
+
+    # Maker notes: wrong brand (edited metadata), missing (re-saved), or present.
+    result.findings.extend(result.maker_notes.findings)
 
     return result
