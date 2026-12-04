@@ -20,6 +20,8 @@ WHY IT MATTERS FOR FORENSICS:
     - Missing metadata can mean it was stripped on purpose (or by a social
       media site, which also strips it, so it is a hint, not proof).
     - The camera model and GPS feed Phase 5 (location) and Phase 6 (device).
+    - Times are shown with their time zone (OffsetTime tags, e.g. +05:30)
+      when the phone wrote one: "18:42" means little without knowing where.
     - The "File" group (from file_structure.py) says how the picture itself
       is stored. A progressive JPEG or a header size that differs from the
       EXIF size hints that something other than the camera saved the file.
@@ -114,13 +116,88 @@ def _clean(value: Any) -> str:
     return text
 
 
-def _exif_date(value: str | None) -> str | None:
+def _exif_date(value: str | None, offset: str | None = None) -> str | None:
     """EXIF writes dates as "2026:11:30 18:42:07". Show them as
-    "2026-11-30 18:42:07", which everyone reads correctly."""
+    "2026-11-30 18:42:07", which everyone reads correctly, and add the time
+    zone when the phone wrote one: "2026-11-30 18:42:07 +05:30"."""
     if not value:
         return None
     match = re.match(r"^(\d{4}):(\d{2}):(\d{2})(.*)$", value)
-    return f"{match[1]}-{match[2]}-{match[3]}{match[4]}" if match else value
+    text = f"{match[1]}-{match[2]}-{match[3]}{match[4]}" if match else value
+    # Only a real offset like "+05:30" or "-08:00" is added (untrusted text).
+    if offset and re.fullmatch(r"[+-]\d{2}:\d{2}", offset):
+        text = f"{text} {offset}"
+    return text
+
+
+# ---------------------------------------------------------------------------
+# Readable values (like exiftool shows them)
+# ---------------------------------------------------------------------------
+# EXIF stores many numbers as fractions: FNumber 17/10, FocalLength 279/50.
+# exifread prints them like that. These helpers turn them into what a person
+# (and exiftool) would write: f/1.7, 5.6 mm, 1/100 s.
+RATIONAL_TYPES = (5, 10)  # EXIF field types: unsigned / signed fraction
+
+
+def _num(value: float, decimals: int = 1) -> str:
+    """1.70 -> "1.7", 72.0 -> "72", 5.58 -> "5.6"."""
+    text = f"{value:.{decimals}f}"
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def _exposure(seconds: float) -> str:
+    """Short exposures as a fraction (1/100), long ones as a number (2)."""
+    if 0 < seconds < 0.25001:
+        return f"1/{round(1 / seconds)}"
+    return _num(seconds)
+
+
+def _dms(parts: list[float]) -> str:
+    """GPS degrees/minutes/seconds: 31 deg 37' 12.60" (exiftool's style)."""
+    d, m, s = parts
+    return f"{int(d)} deg {int(m)}' {s:.2f}\""
+
+
+def _readable(name: str, tag: Any) -> str:
+    """The value of one tag as readable text. Falls back to exifread's own
+    text for anything that is not a fraction we know how to show."""
+    printable = str(tag)
+    if getattr(tag, "field_type", None) not in RATIONAL_TYPES:
+        return printable
+    try:
+        numbers = [float(v) for v in tag.values]
+    except (TypeError, ValueError, ZeroDivisionError):
+        return printable
+    if not numbers:
+        return printable
+    field = name.split(" ", 1)[-1]  # "EXIF FNumber" -> "FNumber"
+    first = numbers[0]
+
+    if field in ("GPSLatitude", "GPSLongitude", "GPSDestLatitude", "GPSDestLongitude") and len(numbers) == 3:
+        return _dms(numbers)
+    if field == "GPSTimeStamp" and len(numbers) == 3:
+        h, m, s = numbers
+        return f"{int(h):02d}:{int(m):02d}:{int(s):02d}"
+    if len(numbers) > 1:  # any other list of fractions: decimals, comma-separated
+        return ", ".join(_num(n, 3) for n in numbers)
+
+    if field == "ExposureTime":
+        return _exposure(first)
+    if field == "ShutterSpeedValue":  # APEX: time = 1 / 2^value
+        return _exposure(1 / 2 ** first) if abs(first) < 64 else printable
+    if field in ("ApertureValue", "MaxApertureValue"):  # APEX: f-number = 2^(value/2)
+        return _num(2 ** (first / 2)) if abs(first) < 64 else printable
+    if field == "FNumber":
+        return _num(first)
+    if field == "FocalLength":
+        return f"{_num(first)} mm"
+    if field == "ExposureBiasValue":
+        return "0" if first == 0 else f"{first:+.1f}"
+    if field == "GPSAltitude":
+        return f"{_num(first)} m"
+    if field == "SubjectDistance":
+        return f"{_num(first, 2)} m"
+    return _num(first, 3)
 
 
 def _to_degrees(tag: Any) -> float | None:
@@ -238,9 +315,10 @@ def analyze_metadata(data: bytes) -> MetadataResult:
     if mime:
         result.file = analyze_file_structure(data, mime)
 
-    # 2. Keep every readable tag as clean text (for the "show all" table).
+    # 2. Keep every readable tag as clean, readable text (for the "show all"
+    #    table): fractions become 1.7, 5.6 mm, 1/100 and so on.
     for name, value in list(raw.items())[:MAX_TAGS]:
-        result.tags[_clean(name)] = _clean(value)
+        result.tags[_clean(name)] = _clean(_readable(str(name), value))
 
     # 3. No EXIF at all.
     if not result.tags:
@@ -262,8 +340,12 @@ def analyze_metadata(data: bytes) -> MetadataResult:
     result.camera_make = result.tags.get("Image Make") or None
     result.camera_model = result.tags.get("Image Model") or None
     result.software = result.tags.get("Image Software") or None
-    result.taken_at = _exif_date(result.tags.get("EXIF DateTimeOriginal"))
-    result.modified_at = _exif_date(result.tags.get("Image DateTime"))
+    # Each date has its own time-zone tag: OffsetTimeOriginal for "taken",
+    # OffsetTime for "last saved" (EXIF 2.31+, written by most new phones).
+    taken_raw = result.tags.get("EXIF DateTimeOriginal")
+    modified_raw = result.tags.get("Image DateTime")
+    result.taken_at = _exif_date(taken_raw, result.tags.get("EXIF OffsetTimeOriginal"))
+    result.modified_at = _exif_date(modified_raw, result.tags.get("EXIF OffsetTime"))
     result.gps = _read_gps(raw)
 
     # 5. Findings, one per observation.
@@ -324,7 +406,9 @@ def analyze_metadata(data: bytes) -> MetadataResult:
             detail="From the camera's own clock, which can be wrong or set by hand.",
             evidence={"taken_at": result.taken_at},
         ))
-    if result.taken_at and result.modified_at and result.taken_at != result.modified_at:
+    # Compare the bare clock times: a time zone written on only one of the
+    # two dates must not look like a re-save.
+    if taken_raw and modified_raw and taken_raw != modified_raw:
         result.findings.append(Finding(
             tool=TOOL,
             severity=Severity.LOW,
