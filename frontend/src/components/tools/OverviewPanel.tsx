@@ -26,6 +26,12 @@ function quietSummary(id: TabId, r: AnalysisResult): string {
           : "Preview could not be compared";
     case "ela":
       return r.ela?.hotspots.length ? `${r.ela.hotspots.length} area(s) stand out` : "No area stands out";
+    case "noise":
+      return !r.noise?.applicable
+        ? "Not checked"
+        : r.noise.hotspots.length
+          ? `${r.noise.hotspots.length} smooth area(s)`
+          : "Grain is even";
     case "jpeg":
       return r.jpeg_quality?.estimated_quality ? `Quality ${r.jpeg_quality.estimated_quality}` : "Not a JPEG";
     case "strings":

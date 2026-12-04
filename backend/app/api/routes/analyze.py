@@ -11,7 +11,8 @@ TOOLS CONNECTED SO FAR:
              JPEG quality estimate, ELA (error level analysis),
              strings (readable text hidden in the bytes),
              hidden pixels (content under transparent pixels)
-    Phase 3: thumbnail (does the EXIF preview match the picture?)
+    Phase 3: thumbnail (does the EXIF preview match the picture?),
+             noise (areas with unusually little sensor grain)
     Each new tool is called in step 3 below: it adds its Findings to the
     shared list and stores its full result in its own field.
     Step 4 hands ALL findings to the scoring engine (services/scoring.py),
@@ -31,6 +32,7 @@ from app.services.forensics.ela import analyze_ela
 from app.services.forensics.hidden_pixels import analyze_hidden_pixels
 from app.services.forensics.jpeg_quality import analyze_jpeg_quality
 from app.services.forensics.metadata import analyze_metadata
+from app.services.forensics.noise import analyze_noise
 from app.services.forensics.strings import analyze_strings
 from app.services.forensics.thumbnail import analyze_thumbnail
 from app.services.scoring import score_findings
@@ -95,6 +97,11 @@ async def analyze_image(
     # compared with the picture. A mismatch shows the photo before an edit.
     result.thumbnail = await run_in_threadpool(analyze_thumbnail, data)
     result.findings.extend(result.thumbnail.findings)
+
+    # Phase 3 - noise: the sensor's grain should be even across the photo.
+    # Smooth islands (healed, blurred, pasted) get markers, like ELA's.
+    result.noise = await run_in_threadpool(analyze_noise, data)
+    result.findings.extend(result.noise.findings)
 
     # Step 4: one overall answer from all findings together. Runs last, so
     # every tool's findings are in. Cheap (no image work), so no thread.

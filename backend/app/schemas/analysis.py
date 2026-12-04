@@ -30,6 +30,7 @@ from app.services.forensics.ela import ElaResult
 from app.services.forensics.hidden_pixels import HiddenPixelsResult
 from app.services.forensics.jpeg_quality import JpegQualityResult
 from app.services.forensics.metadata import MetadataResult
+from app.services.forensics.noise import NoiseResult
 from app.services.forensics.strings import StringsResult
 from app.services.forensics.thumbnail import ThumbnailResult
 
@@ -96,6 +97,9 @@ class AnalysisResult(BaseModel):
 
     # Phase 3: does the small preview stored in EXIF match the picture?
     thumbnail: ThumbnailResult | None = None
+
+    # Phase 3: is the sensor grain even, or are there smooth islands?
+    noise: NoiseResult | None = None
 
     # Overall risk: 0 = nothing suspicious ... 100 = very dangerous.
     # `ge`/`le` make Pydantic reject numbers outside 0-100.

@@ -15,6 +15,7 @@
  *     Overview       original + every marker
  *     Thumbnail      Original <-> stored Preview slider (same shape only)
  *     ELA            Original <-> ELA slider + ELA markers
+ *     Noise          Original <-> Noise map slider + smooth-area markers
  *     Hidden pixels  Original <-> Revealed slider (when something is hidden)
  *     other tabs     original + that tool's markers
  *
@@ -32,6 +33,7 @@ import HashesPanel from "@/components/tools/HashesPanel";
 import HiddenPixelsPanel from "@/components/tools/HiddenPixelsPanel";
 import JpegPanel from "@/components/tools/JpegPanel";
 import MetadataPanel from "@/components/tools/MetadataPanel";
+import NoisePanel from "@/components/tools/NoisePanel";
 import OverviewPanel from "@/components/tools/OverviewPanel";
 import StringsPanel from "@/components/tools/StringsPanel";
 import ThumbnailPanel from "@/components/tools/ThumbnailPanel";
@@ -86,19 +88,25 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
 
   // Second image for the compare slider, when the tab has one.
   const thumb = result.thumbnail;
-  const compare =
-    active === "ela" && result.ela?.image
-      ? { src: result.ela.image, label: "ELA", alt: "Error level analysis of the image" }
-      : active === "thumbnail" && thumb?.image && thumb.aspect_matches && !thumb.letterboxed
-        ? // Only when both have the same shape, so the wipe lines up.
-          { src: thumb.image, label: "Preview", alt: "The preview stored inside the photo, enlarged" }
-        : active === "hidden" && result.hidden_pixels?.pixel_map
-          ? {
-              src: result.hidden_pixels.pixel_map,
-              label: "Hidden view",
-              alt: "Hidden-pixel view: visible pixels faded, invisible pixels in full colour",
-            }
-          : undefined;
+  const compareFor: Partial<Record<TabId, { src: string; label: string; alt: string } | null>> = {
+    ela: result.ela?.image ? { src: result.ela.image, label: "ELA", alt: "Error level analysis of the image" } : null,
+    noise: result.noise?.image
+      ? { src: result.noise.image, label: "Noise map", alt: "Noise map: bright squares have more sensor grain" }
+      : null,
+    // Only when both have the same shape, so the wipe lines up.
+    thumbnail:
+      thumb?.image && thumb.aspect_matches && !thumb.letterboxed
+        ? { src: thumb.image, label: "Preview", alt: "The preview stored inside the photo, enlarged" }
+        : null,
+    hidden: result.hidden_pixels?.pixel_map
+      ? {
+          src: result.hidden_pixels.pixel_map,
+          label: "Hidden view",
+          alt: "Hidden-pixel view: visible pixels faded, invisible pixels in full colour",
+        }
+      : null,
+  };
+  const compare = compareFor[active] ?? undefined;
 
   // ---- The selected tab's details ------------------------------------------
   const panel = {
@@ -106,6 +114,7 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
     metadata: result.metadata ? <MetadataPanel metadata={result.metadata} /> : null,
     thumbnail: <ThumbnailPanel result={result} previewUrl={previewUrl} />,
     ela: <ElaPanel result={result} />,
+    noise: <NoisePanel result={result} />,
     jpeg: <JpegPanel result={result} />,
     strings: <StringsPanel result={result} />,
     hidden: <HiddenPixelsPanel result={result} />,

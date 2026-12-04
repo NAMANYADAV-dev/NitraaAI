@@ -9,7 +9,16 @@
 
 import type { AnalysisResult } from "@/types/api";
 
-export type TabId = "overview" | "metadata" | "thumbnail" | "ela" | "jpeg" | "strings" | "hidden" | "hashes";
+export type TabId =
+  | "overview"
+  | "metadata"
+  | "thumbnail"
+  | "ela"
+  | "noise"
+  | "jpeg"
+  | "strings"
+  | "hidden"
+  | "hashes";
 
 export interface TabInfo {
   id: TabId;
@@ -37,6 +46,12 @@ export const TABS: TabInfo[] = [
     label: "ELA",
     tool: "ela",
     notApplicable: (r) => (r.ela?.applicable ? null : "The image could not be re-saved for error level analysis."),
+  },
+  {
+    id: "noise",
+    label: "Noise",
+    tool: "noise",
+    notApplicable: (r) => (r.noise?.applicable ? null : "The image is too small or could not be read for the grain check."),
   },
   {
     id: "jpeg",

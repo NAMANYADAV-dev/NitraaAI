@@ -229,6 +229,34 @@ export interface StringsResult {
   findings: Finding[];
 }
 
+/** One area with unusually little grain. x, y = its centre, 0 to 1. */
+export interface NoiseHotspot {
+  x: number;
+  y: number;
+  /** Its grain as a share of similar areas (0.1 = 10 %). */
+  ratio: number;
+  /** Share of the photo it covers. */
+  area_share: number;
+}
+
+/** Phase 3 noise tool <-> backend/app/services/forensics/noise.py. */
+export interface NoiseResult {
+  applicable: boolean;
+  analysed_width: number | null;
+  analysed_height: number | null;
+  downscaled: boolean;
+  /** Pixels per side of one measured square. */
+  square_size: number | null;
+  /** Median grain of the photo, 0-255 scale. */
+  typical_noise: number | null;
+  /** Share of squares that stood out as too smooth. */
+  smooth_share: number | null;
+  /** Noise map as "data:image/png;base64,..." (bright = more grain). */
+  image: string | null;
+  hotspots: NoiseHotspot[];
+  findings: Finding[];
+}
+
 /** Phase 3 thumbnail tool <-> backend/app/services/forensics/thumbnail.py. */
 export interface ThumbnailResult {
   /** Did the file carry an EXIF preview at all? */
@@ -284,6 +312,7 @@ export interface AnalysisResult {
   strings: StringsResult | null;
   hidden_pixels: HiddenPixelsResult | null;
   thumbnail: ThumbnailResult | null;
+  noise: NoiseResult | null;
   /** 0 = nothing suspicious ... 100 = very dangerous. */
   risk_score: number;
   verdict: Verdict;
