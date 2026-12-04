@@ -13,6 +13,7 @@
  *
  *   Image area per tab:
  *     Overview       original + every marker
+ *     Thumbnail      Original <-> stored Preview slider (same shape only)
  *     ELA            Original <-> ELA slider + ELA markers
  *     Hidden pixels  Original <-> Revealed slider (when something is hidden)
  *     other tabs     original + that tool's markers
@@ -33,6 +34,7 @@ import JpegPanel from "@/components/tools/JpegPanel";
 import MetadataPanel from "@/components/tools/MetadataPanel";
 import OverviewPanel from "@/components/tools/OverviewPanel";
 import StringsPanel from "@/components/tools/StringsPanel";
+import ThumbnailPanel from "@/components/tools/ThumbnailPanel";
 import { formatBytes } from "@/lib/format";
 import { getMarker } from "@/lib/markers";
 import { TABS, tabForTool, type TabId } from "@/lib/result-tabs";
@@ -83,21 +85,26 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
   });
 
   // Second image for the compare slider, when the tab has one.
+  const thumb = result.thumbnail;
   const compare =
     active === "ela" && result.ela?.image
       ? { src: result.ela.image, label: "ELA", alt: "Error level analysis of the image" }
-      : active === "hidden" && result.hidden_pixels?.pixel_map
-        ? {
-            src: result.hidden_pixels.pixel_map,
-            label: "Hidden view",
-            alt: "Hidden-pixel view: visible pixels faded, invisible pixels in full colour",
-          }
-        : undefined;
+      : active === "thumbnail" && thumb?.image && thumb.aspect_matches && !thumb.letterboxed
+        ? // Only when both have the same shape, so the wipe lines up.
+          { src: thumb.image, label: "Preview", alt: "The preview stored inside the photo, enlarged" }
+        : active === "hidden" && result.hidden_pixels?.pixel_map
+          ? {
+              src: result.hidden_pixels.pixel_map,
+              label: "Hidden view",
+              alt: "Hidden-pixel view: visible pixels faded, invisible pixels in full colour",
+            }
+          : undefined;
 
   // ---- The selected tab's details ------------------------------------------
   const panel = {
     overview: <OverviewPanel result={result} onOpen={(id) => select(id)} />,
     metadata: result.metadata ? <MetadataPanel metadata={result.metadata} /> : null,
+    thumbnail: <ThumbnailPanel result={result} previewUrl={previewUrl} />,
     ela: <ElaPanel result={result} />,
     jpeg: <JpegPanel result={result} />,
     strings: <StringsPanel result={result} />,

@@ -31,6 +31,7 @@ from app.services.forensics.hidden_pixels import HiddenPixelsResult
 from app.services.forensics.jpeg_quality import JpegQualityResult
 from app.services.forensics.metadata import MetadataResult
 from app.services.forensics.strings import StringsResult
+from app.services.forensics.thumbnail import ThumbnailResult
 
 
 class Verdict(str, Enum):
@@ -92,6 +93,9 @@ class AnalysisResult(BaseModel):
 
     # Phase 2: content hidden under fully transparent pixels (+ revealed image).
     hidden_pixels: HiddenPixelsResult | None = None
+
+    # Phase 3: does the small preview stored in EXIF match the picture?
+    thumbnail: ThumbnailResult | None = None
 
     # Overall risk: 0 = nothing suspicious ... 100 = very dangerous.
     # `ge`/`le` make Pydantic reject numbers outside 0-100.

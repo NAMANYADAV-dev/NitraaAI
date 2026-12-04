@@ -9,7 +9,7 @@
 
 import type { AnalysisResult } from "@/types/api";
 
-export type TabId = "overview" | "metadata" | "ela" | "jpeg" | "strings" | "hidden" | "hashes";
+export type TabId = "overview" | "metadata" | "thumbnail" | "ela" | "jpeg" | "strings" | "hidden" | "hashes";
 
 export interface TabInfo {
   id: TabId;
@@ -23,6 +23,15 @@ export interface TabInfo {
 export const TABS: TabInfo[] = [
   { id: "overview", label: "Overview", tool: null },
   { id: "metadata", label: "Metadata", tool: "metadata" },
+  {
+    id: "thumbnail",
+    label: "Thumbnail",
+    tool: "thumbnail",
+    notApplicable: (r) =>
+      r.thumbnail?.has_thumbnail
+        ? null
+        : "This file carries no preview picture in its EXIF. Many phones, apps and websites leave it out, so that alone is not suspicious.",
+  },
   {
     id: "ela",
     label: "ELA",

@@ -11,6 +11,7 @@ TOOLS CONNECTED SO FAR:
              JPEG quality estimate, ELA (error level analysis),
              strings (readable text hidden in the bytes),
              hidden pixels (content under transparent pixels)
+    Phase 3: thumbnail (does the EXIF preview match the picture?)
     Each new tool is called in step 3 below: it adds its Findings to the
     shared list and stores its full result in its own field.
     Step 4 hands ALL findings to the scoring engine (services/scoring.py),
@@ -31,6 +32,7 @@ from app.services.forensics.hidden_pixels import analyze_hidden_pixels
 from app.services.forensics.jpeg_quality import analyze_jpeg_quality
 from app.services.forensics.metadata import analyze_metadata
 from app.services.forensics.strings import analyze_strings
+from app.services.forensics.thumbnail import analyze_thumbnail
 from app.services.scoring import score_findings
 
 # A router is a group of related endpoints. main.py plugs it into the app
@@ -88,6 +90,11 @@ async def analyze_image(
     # Does nothing for JPEGs, which have no transparency.
     result.hidden_pixels = await run_in_threadpool(analyze_hidden_pixels, data)
     result.findings.extend(result.hidden_pixels.findings)
+
+    # Phase 3 - thumbnail: the small preview the camera stored in EXIF,
+    # compared with the picture. A mismatch shows the photo before an edit.
+    result.thumbnail = await run_in_threadpool(analyze_thumbnail, data)
+    result.findings.extend(result.thumbnail.findings)
 
     # Step 4: one overall answer from all findings together. Runs last, so
     # every tool's findings are in. Cheap (no image work), so no thread.

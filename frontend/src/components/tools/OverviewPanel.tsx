@@ -18,6 +18,12 @@ function quietSummary(id: TabId, r: AnalysisResult): string {
   switch (id) {
     case "metadata":
       return r.metadata?.has_exif ? `${Object.keys(r.metadata.tags).length} metadata tags` : "No camera metadata";
+    case "thumbnail":
+      return !r.thumbnail?.has_thumbnail
+        ? "No EXIF preview"
+        : r.thumbnail.compared
+          ? "Preview matches the picture"
+          : "Preview could not be compared";
     case "ela":
       return r.ela?.hotspots.length ? `${r.ela.hotspots.length} area(s) stand out` : "No area stands out";
     case "jpeg":

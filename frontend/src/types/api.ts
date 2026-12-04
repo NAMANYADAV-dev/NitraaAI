@@ -229,6 +229,30 @@ export interface StringsResult {
   findings: Finding[];
 }
 
+/** Phase 3 thumbnail tool <-> backend/app/services/forensics/thumbnail.py. */
+export interface ThumbnailResult {
+  /** Did the file carry an EXIF preview at all? */
+  has_thumbnail: boolean;
+  /** false if it could not be compared (too small, unreadable). */
+  compared: boolean;
+  /** Preview size as stored, e.g. 160 x 120. */
+  width: number | null;
+  height: number | null;
+  /** The preview, turned upright, as "data:image/png;base64,...". */
+  image: string | null;
+  /** Black bars were trimmed off before comparing. */
+  letterboxed: boolean;
+  /** Same shape as the picture? false = the picture was cropped. */
+  aspect_matches: boolean | null;
+  /** 0-255, lower = more alike. */
+  mean_difference: number | null;
+  /** -1..1, 1 = same picture. */
+  correlation: number | null;
+  /** Worst grid cell after evening out brightness, 0-255. */
+  worst_area_difference: number | null;
+  findings: Finding[];
+}
+
 /** Phase 2 hidden-pixels tool <-> backend/app/services/forensics/hidden_pixels.py. */
 export interface HiddenPixelsResult {
   /** false for JPEG and other images without an alpha channel. */
@@ -259,6 +283,7 @@ export interface AnalysisResult {
   ela: ElaResult | null;
   strings: StringsResult | null;
   hidden_pixels: HiddenPixelsResult | null;
+  thumbnail: ThumbnailResult | null;
   /** 0 = nothing suspicious ... 100 = very dangerous. */
   risk_score: number;
   verdict: Verdict;
