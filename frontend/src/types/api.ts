@@ -80,6 +80,29 @@ export interface GpsPosition {
   longitude: number;
 }
 
+/** How the picture itself is stored (exiftool's "File" group)
+ *  <-> backend/app/services/forensics/file_structure.py.
+ *  Read from the image header. Fields that do not apply are `null`. */
+export interface FileStructureResult {
+  /** "JPEG" or "PNG". `null` = format not read (yet). */
+  format: string | null;
+  image_width: number | null;
+  image_height: number | null;
+  // JPEG
+  /** e.g. "Baseline DCT, Huffman coding". */
+  encoding_process: string | null;
+  progressive: boolean | null;
+  bits_per_sample: number | null;
+  color_components: number | null;
+  /** e.g. "YCbCr4:2:0 (2 2)". */
+  ycbcr_subsampling: string | null;
+  // PNG
+  bit_depth: number | null;
+  /** e.g. "RGB with Alpha". */
+  color_type: string | null;
+  interlaced: boolean | null;
+}
+
 /** Phase 2 metadata tool <-> backend/app/services/forensics/metadata.py.
  *  All text here comes from inside the photo: untrusted, show it as text only. */
 export interface MetadataResult {
@@ -92,6 +115,8 @@ export interface MetadataResult {
   taken_at: string | null;
   modified_at: string | null;
   gps: GpsPosition | null;
+  /** From the image header: filled even when there is no EXIF. */
+  file: FileStructureResult;
   /** Every readable tag, e.g. { "Image Make": "OPPO" }. */
   tags: Record<string, string>;
   findings: Finding[];

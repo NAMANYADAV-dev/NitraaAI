@@ -6,9 +6,12 @@
  *     1. Key facts: camera, software, date taken, date last saved.
  *     2. Location: the GPS position, with a link that opens it on
  *        OpenStreetMap (a free map, no account needed).
- *     3. All tags: every EXIF tag in a table, folded away by default
+ *     3. How the file is stored (the "File" group): encoding, colour
+ *        sub-sampling, bit depth ... read from the image header, so it is
+ *        shown even when the photo has no EXIF.
+ *     4. All tags: every EXIF tag in a table, folded away by default
  *        inside a native <details> element ("Show all 42 tags").
- *   If the photo had no EXIF at all, it says so instead.
+ *   If the photo had no EXIF at all, parts 1, 2 and 4 become one short note.
  *
  * SAFETY:
  *   Every value here was written by whoever made the file, so it is
@@ -19,7 +22,7 @@
  *   No state or browser actions, so it needs no "use client".
  */
 
-import type { MetadataResult } from "@/types/api";
+import type { FileStructureResult, MetadataResult } from "@/types/api";
 
 /** One row of the key facts: a label and its value (or "Not recorded"). */
 function Fact({ label, value }: { label: string; value: string | null }) {
@@ -29,6 +32,57 @@ function Fact({ label, value }: { label: string; value: string | null }) {
       <dd className={`mt-0.5 break-words font-medium ${value ? "text-ink" : "text-muted"}`}>
         {value ?? "Not recorded"}
       </dd>
+    </div>
+  );
+}
+
+/**
+ * The File group as rows: [label, value, short note]. Only rows that apply
+ * to this format are listed (a PNG has no sub-sampling, a JPEG no colour type).
+ * The note says, in one line, why a value can matter.
+ */
+function fileRows(file: FileStructureResult): [string, string, string | null][] {
+  const rows: [string, string, string | null][] = [];
+  if (file.image_width && file.image_height) {
+    rows.push(["Size in the header", `${file.image_width} × ${file.image_height} px`, "Should match the size in EXIF."]);
+  }
+  if (file.encoding_process) {
+    rows.push([
+      "Encoding",
+      file.encoding_process,
+      file.progressive ? "Usually written by editors or websites, not cameras." : "What phones and cameras write.",
+    ]);
+  }
+  if (file.ycbcr_subsampling) {
+    rows.push(["Colour sub-sampling", file.ycbcr_subsampling, "Phones almost always use 4:2:0."]);
+  }
+  if (file.bits_per_sample !== null) rows.push(["Bits per sample", String(file.bits_per_sample), null]);
+  if (file.color_components !== null) rows.push(["Colour components", String(file.color_components), null]);
+  if (file.bit_depth !== null) rows.push(["Bit depth", String(file.bit_depth), null]);
+  if (file.color_type) rows.push(["Colour type", file.color_type, null]);
+  if (file.interlaced !== null) rows.push(["Interlaced", file.interlaced ? "Yes" : "No", null]);
+  return rows;
+}
+
+/** Part 3: how the picture itself is stored. Hidden for formats we do not read yet. */
+function FileGroup({ file }: { file: FileStructureResult }) {
+  if (!file?.format) return null;
+  const rows = fileRows(file);
+  return (
+    <div className="mt-6 border-t border-line pt-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="font-semibold text-ink">How the file is stored</h3>
+        <p className="text-sm text-muted">{file.format} header</p>
+      </div>
+      <dl className="mt-2 grid gap-x-10 md:grid-cols-2">
+        {rows.map(([label, value, note]) => (
+          <div key={label} className="border-t border-line py-3 first:border-t-0 md:[&:nth-child(2)]:border-t-0">
+            <dt className="text-sm text-muted">{label}</dt>
+            <dd className="mt-0.5 font-mono text-sm text-ink">{value}</dd>
+            {note && <dd className="mt-1 text-sm text-muted">{note}</dd>}
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
@@ -54,7 +108,13 @@ export default function MetadataPanel({ metadata }: { metadata: MetadataResult }
           This image carries no camera metadata. Social media apps and messengers remove it automatically, but it
           can also be removed on purpose to hide where a photo came from.
         </p>
-      ) : (
+      ) : null}
+
+      {/* The File group needs no EXIF, so it shows in both cases. Placed
+          before the key facts when there is no EXIF, after them otherwise. */}
+      {!metadata.has_exif && <FileGroup file={metadata.file} />}
+
+      {metadata.has_exif && (
         <>
           {/* ================= 1 + 2. Key facts and location ================= */}
           <div className="mt-4 grid gap-x-10 md:grid-cols-2">
@@ -98,7 +158,10 @@ export default function MetadataPanel({ metadata }: { metadata: MetadataResult }
             </div>
           </div>
 
-          {/* ================= 3. All tags ================= */}
+          {/* ================= 3. How the file is stored ================= */}
+          <FileGroup file={metadata.file} />
+
+          {/* ================= 4. All tags ================= */}
           {/* <details> is the browser's own open/close box: keyboard and
               screen-reader friendly with no extra code. */}
           <details className="group mt-6 border-t border-line pt-4">
