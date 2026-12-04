@@ -20,6 +20,9 @@ WHY IT MATTERS FOR FORENSICS:
     - Missing metadata can mean it was stripped on purpose (or by a social
       media site, which also strips it, so it is a hint, not proof).
     - The camera model and GPS feed Phase 5 (location) and Phase 6 (device).
+    - The "File" group (from file_structure.py) says how the picture itself
+      is stored. A progressive JPEG or a header size that differs from the
+      EXIF size hints that something other than the camera saved the file.
 
 SAFETY:
     Metadata is written by whoever made the file, so it is UNTRUSTED text.
@@ -36,6 +39,7 @@ import exifread
 from pydantic import BaseModel, Field
 
 from app.schemas.finding import Finding, Severity
+from app.services.forensics.file_structure import FileStructureResult, analyze_file_structure
 
 TOOL = "metadata"
 
@@ -87,6 +91,9 @@ class MetadataResult(BaseModel):
     taken_at: str | None = None            # "2026-11-30 18:42:07" (camera clock)
     modified_at: str | None = None         # last time it was saved
     gps: GpsPosition | None = None
+    # How the picture itself is stored (exiftool's "File" group): read from
+    # the image header, so it is filled even when there is no EXIF.
+    file: FileStructureResult = Field(default_factory=FileStructureResult)
     # Every readable tag, e.g. {"Image Make": "OPPO", "EXIF ISOSpeedRatings": "100"}
     tags: dict[str, str] = Field(default_factory=dict)
     findings: list[Finding] = Field(default_factory=list)
@@ -146,6 +153,66 @@ def _read_gps(raw: dict[str, Any]) -> GpsPosition | None:
     return GpsPosition(latitude=round(lat, 6), longitude=round(lon, 6))
 
 
+def _sniff_mime(data: bytes) -> str | None:
+    """Tell JPEG from PNG by the first bytes (the "magic number"), so this
+    tool does not need the upload's mime type passed in."""
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    return None
+
+
+def _as_int(text: str | None) -> int | None:
+    """EXIF sizes arrive as text like "4000"; anything else -> None."""
+    try:
+        return int(text) if text else None
+    except ValueError:
+        return None
+
+
+def _file_findings(result: MetadataResult) -> list[Finding]:
+    """Findings from the File group, compared with what EXIF claims."""
+    findings: list[Finding] = []
+    file = result.file
+
+    # Progressive JPEG while EXIF names a camera: phones and cameras save
+    # "Baseline" JPEGs, editors and websites often save "Progressive" ones.
+    if file.progressive and (result.camera_make or result.camera_model):
+        findings.append(Finding(
+            tool=TOOL,
+            severity=Severity.LOW,
+            title="Saved as a progressive JPEG",
+            detail=(
+                "Phones and cameras almost always save baseline JPEGs. A progressive JPEG "
+                "usually means an editor, a website or an app saved the file again after the "
+                "camera did. It is a hint of re-saving, not proof of editing."
+            ),
+            evidence={"encoding_process": file.encoding_process},
+        ))
+
+    # Header size vs EXIF size. Some phones write the two numbers swapped
+    # when the photo is rotated, so a swap alone is not counted.
+    exif_w = _as_int(result.tags.get("EXIF ExifImageWidth"))
+    exif_h = _as_int(result.tags.get("EXIF ExifImageLength"))
+    if file.image_width and file.image_height and exif_w and exif_h:
+        header = (file.image_width, file.image_height)
+        if header not in ((exif_w, exif_h), (exif_h, exif_w)):
+            findings.append(Finding(
+                tool=TOOL,
+                severity=Severity.MEDIUM,
+                title="Image size differs from the size in EXIF",
+                detail=(
+                    f"The picture is {header[0]} x {header[1]} pixels, but its EXIF says "
+                    f"{exif_w} x {exif_h}. The image was resized or cropped after the camera "
+                    "wrote its metadata, and the old metadata was kept."
+                ),
+                evidence={"header": f"{header[0]}x{header[1]}", "exif": f"{exif_w}x{exif_h}"},
+            ))
+
+    return findings
+
+
 # ---------------------------------------------------------------------------
 # The tool
 # ---------------------------------------------------------------------------
@@ -165,6 +232,11 @@ def analyze_metadata(data: bytes) -> MetadataResult:
         raw = {}
 
     result = MetadataResult()
+
+    # 1b. The File group, from the image header (works without EXIF too).
+    mime = _sniff_mime(data)
+    if mime:
+        result.file = analyze_file_structure(data, mime)
 
     # 2. Keep every readable tag as clean text (for the "show all" table).
     for name, value in list(raw.items())[:MAX_TAGS]:
@@ -276,5 +348,8 @@ def analyze_metadata(data: bytes) -> MetadataResult:
             ),
             evidence=result.gps.model_dump(),
         ))
+
+    # File group checks (progressive JPEG, header size vs EXIF size).
+    result.findings.extend(_file_findings(result))
 
     return result
