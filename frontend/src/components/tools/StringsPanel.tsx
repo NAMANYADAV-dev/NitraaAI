@@ -4,7 +4,9 @@
  *
  * WHAT IT DOES:
  *   - Warning boxes first: code-like text (red) and data after the end of
- *     the image (amber), because those matter most.
+ *     the image (amber), because those matter most. When every byte after
+ *     the end is known phone data (motion video, HDR gain map, Samsung
+ *     block ...), that box is a calm grey note listing the pieces instead.
  *   - Web and email addresses found.
  *   - Every string in a searchable table, with where it was found and its
  *     byte position. Code-like strings are highlighted.
@@ -18,7 +20,7 @@
 
 import { useState } from "react";
 
-import type { AnalysisResult, FoundString } from "@/types/api";
+import type { AnalysisResult, FoundString, StringsResult, TrailerPiece } from "@/types/api";
 
 import { HowToRead, Stat, ToolPanel } from "./PanelParts";
 
@@ -27,6 +29,57 @@ const REGION_LABEL: Record<FoundString["region"], string> = {
   "after-end": "After the end",
   file: "File",
 };
+
+/**
+ * The box about data after the end of the image. Calm (grey) when every
+ * byte is known phone data and no code was found there; amber otherwise,
+ * counting only the bytes that fit nothing known.
+ */
+function AfterEndBox({ strings }: { strings: StringsResult }) {
+  const trailer = strings.trailer;
+  const codeAfterEnd = strings.code_like.some((s) => s.region === "after-end");
+  const pieces = trailer?.pieces ?? [];
+
+  if (trailer?.recognised && !codeAfterEnd) {
+    return (
+      <div className="mb-4 rounded-md border border-line bg-paper px-5 py-4 text-sm">
+        <p className="font-semibold text-ink">Normal phone data after the end of the image</p>
+        <p className="mt-1 text-muted">
+          {strings.bytes_after_end.toLocaleString()} bytes that phones store there on purpose
+          {trailer.device_hint ? ` (points to: ${trailer.device_hint})` : ""}.
+        </p>
+        <PieceList pieces={pieces} />
+      </div>
+    );
+  }
+
+  const unknown = trailer?.unknown_bytes || strings.bytes_after_end;
+  return (
+    <div className="mb-4 rounded-md border border-warn/40 bg-warn/5 px-5 py-4 text-sm">
+      <p className="font-semibold text-warn">{unknown.toLocaleString()} bytes hidden after the end of the image</p>
+      <p className="mt-1 text-muted">
+        Image viewers never show this part of the file.
+        {pieces.length > 0 && unknown < strings.bytes_after_end && " The rest is normal phone data:"}
+      </p>
+      {unknown < strings.bytes_after_end && <PieceList pieces={pieces} />}
+    </div>
+  );
+}
+
+/** The recognised pieces, one per line, with their size. */
+function PieceList({ pieces }: { pieces: TrailerPiece[] }) {
+  if (pieces.length === 0) return null;
+  return (
+    <ul className="mt-2 space-y-1">
+      {pieces.map((p) => (
+        <li key={`${p.offset}-${p.kind}`} className="flex justify-between gap-4 text-ink">
+          <span>{p.label}</span>
+          <span className="font-mono text-xs text-muted">{p.size.toLocaleString()} bytes</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export default function StringsPanel({ result }: { result: AnalysisResult }) {
   const [query, setQuery] = useState("");
@@ -56,14 +109,7 @@ export default function StringsPanel({ result }: { result: AnalysisResult }) {
           </ul>
         </div>
       )}
-      {strings.bytes_after_end > 0 && (
-        <div className="mb-4 rounded-md border border-warn/40 bg-warn/5 px-5 py-4 text-sm">
-          <p className="font-semibold text-warn">
-            {strings.bytes_after_end.toLocaleString()} bytes hidden after the end of the image
-          </p>
-          <p className="mt-1 text-muted">Image viewers never show this part of the file.</p>
-        </div>
-      )}
+      {strings.bytes_after_end > 0 && <AfterEndBox strings={strings} />}
 
       <dl className="grid grid-cols-3 gap-x-8">
         <Stat label="Strings found" value={strings.total_found} />

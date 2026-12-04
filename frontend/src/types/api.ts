@@ -175,6 +175,28 @@ export interface FoundString {
   region: "metadata" | "after-end" | "file";
 }
 
+/** One recognised part of the data after the image <-> trailer.py. */
+export interface TrailerPiece {
+  kind: "jpeg" | "mp4" | "samsung-sef" | "json" | "padding";
+  /** Readable, e.g. "Motion photo video (MP4)". */
+  label: string;
+  /** Position inside the trailer, in bytes. */
+  offset: number;
+  size: number;
+}
+
+/** What the bytes after the image are <-> backend/app/services/forensics/trailer.py. */
+export interface TrailerResult {
+  size: number;
+  pieces: TrailerPiece[];
+  /** Bytes that fit no known phone piece. */
+  unknown_bytes: number;
+  /** true = every byte is known phone data. */
+  recognised: boolean;
+  /** "Samsung", "Google or Samsung (motion photo)", a device name from JSON ... */
+  device_hint: string | null;
+}
+
 /** Phase 2 strings tool <-> backend/app/services/forensics/strings.py. */
 export interface StringsResult {
   /** How many were found before the 300 cap. */
@@ -187,6 +209,8 @@ export interface StringsResult {
   code_like: FoundString[];
   /** Bytes after the image's end marker (never shown by viewers). */
   bytes_after_end: number;
+  /** What those bytes are. `null` when there is nothing after the end. */
+  trailer: TrailerResult | null;
   findings: Finding[];
 }
 
