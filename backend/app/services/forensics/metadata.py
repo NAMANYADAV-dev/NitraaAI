@@ -41,6 +41,10 @@ import exifread
 from pydantic import BaseModel, Field
 
 from app.schemas.finding import Finding, Severity
+from app.services.forensics.composite import compute_composite
+from app.services.forensics.composite import fmt_dms as _dms
+from app.services.forensics.composite import fmt_exposure as _exposure
+from app.services.forensics.composite import fmt_num as _num
 from app.services.forensics.file_structure import FileStructureResult, analyze_file_structure
 
 TOOL = "metadata"
@@ -96,6 +100,9 @@ class MetadataResult(BaseModel):
     # How the picture itself is stored (exiftool's "File" group): read from
     # the image header, so it is filled even when there is no EXIF.
     file: FileStructureResult = Field(default_factory=FileStructureResult)
+    # Values worked out from several tags (exiftool's "Composite" group),
+    # e.g. {"Megapixels": "12.0", "Light Value": "8.2"}. See composite.py.
+    composite: dict[str, str] = Field(default_factory=dict)
     # Every readable tag, e.g. {"Image Make": "OPPO", "EXIF ISOSpeedRatings": "100"}
     tags: dict[str, str] = Field(default_factory=dict)
     findings: list[Finding] = Field(default_factory=list)
@@ -136,26 +143,9 @@ def _exif_date(value: str | None, offset: str | None = None) -> str | None:
 # EXIF stores many numbers as fractions: FNumber 17/10, FocalLength 279/50.
 # exifread prints them like that. These helpers turn them into what a person
 # (and exiftool) would write: f/1.7, 5.6 mm, 1/100 s.
+#  The number helpers (_num, _exposure, _dms) live in composite.py, which
+#  uses them too.
 RATIONAL_TYPES = (5, 10)  # EXIF field types: unsigned / signed fraction
-
-
-def _num(value: float, decimals: int = 1) -> str:
-    """1.70 -> "1.7", 72.0 -> "72", 5.58 -> "5.6"."""
-    text = f"{value:.{decimals}f}"
-    return text.rstrip("0").rstrip(".") if "." in text else text
-
-
-def _exposure(seconds: float) -> str:
-    """Short exposures as a fraction (1/100), long ones as a number (2)."""
-    if 0 < seconds < 0.25001:
-        return f"1/{round(1 / seconds)}"
-    return _num(seconds)
-
-
-def _dms(parts: list[float]) -> str:
-    """GPS degrees/minutes/seconds: 31 deg 37' 12.60" (exiftool's style)."""
-    d, m, s = parts
-    return f"{int(d)} deg {int(m)}' {s:.2f}\""
 
 
 def _readable(name: str, tag: Any) -> str:
@@ -319,6 +309,10 @@ def analyze_metadata(data: bytes) -> MetadataResult:
     #    table): fractions become 1.7, 5.6 mm, 1/100 and so on.
     for name, value in list(raw.items())[:MAX_TAGS]:
         result.tags[_clean(name)] = _clean(_readable(str(name), value))
+
+    # 2b. Composite values (image size, light value, full dates ...). Image
+    #     size comes from the header, so this can fill even without EXIF.
+    result.composite = {name: _clean(value) for name, value in compute_composite(raw, result.file).items()}
 
     # 3. No EXIF at all.
     if not result.tags:
