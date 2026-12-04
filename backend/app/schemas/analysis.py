@@ -15,8 +15,8 @@ HOW IT IS USED:
 
 NOTE:
     The risk score and verdict are NOT calculated here. This file only
-    describes their shape. A later file (services/scoring.py) will fill
-    them in from the findings.
+    describes their shape. services/scoring.py fills them in from the
+    findings, together with a one-line summary and the deciding reasons.
 """
 
 from datetime import datetime, timezone
@@ -98,8 +98,16 @@ class AnalysisResult(BaseModel):
     risk_score: int = Field(default=0, ge=0, le=100)
 
     # Overall label that matches the score.
-    # Starts as "unchecked"; the scoring engine (later) sets the real verdict.
+    # Starts as "unchecked"; the scoring engine sets the real verdict.
     verdict: Verdict = Verdict.UNCHECKED
+
+    # One sentence explaining the verdict, for the results header.
+    # `None` until the scoring engine has run.
+    verdict_summary: str | None = None
+
+    # The 1-3 finding titles that decided the verdict, strongest first.
+    # Empty for "authentic" (nothing decided it: nothing was found).
+    verdict_reasons: list[str] = Field(default_factory=list)
 
     # When the analysis ran, in UTC. Used in the PDF report as the timestamp.
     analyzed_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

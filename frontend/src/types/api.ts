@@ -262,6 +262,11 @@ export interface AnalysisResult {
   /** 0 = nothing suspicious ... 100 = very dangerous. */
   risk_score: number;
   verdict: Verdict;
+  /** One sentence explaining the verdict (scoring.py). `null` = not scored. */
+  verdict_summary: string | null;
+  /** The 1-3 finding titles that decided the verdict, strongest first.
+   *  Empty for "authentic". */
+  verdict_reasons: string[];
   /** ISO date-time text in UTC, e.g. "2026-12-02T16:38:03.774446Z".
    *  It arrives as text; use `new Date(result.analyzed_at)` to get a Date. */
   analyzed_at: string;

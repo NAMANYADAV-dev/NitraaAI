@@ -57,9 +57,12 @@ def test_valid_png_is_accepted(client, png_bytes):
     # The metadata tool ran. Our test PNG has no EXIF, so it reports that:
     assert body["metadata"]["has_exif"] is False
     assert "No camera metadata found" in [f["title"] for f in body["findings"]]
-    # No scoring engine yet, so these stay at their defaults:
-    assert body["risk_score"] == 0
-    assert body["verdict"] == "unchecked"  # no overall verdict yet, so no all-clear
+    # The scoring engine ran. Only "no EXIF" (one LOW finding) was found,
+    # which is not enough to doubt the image: authentic, with a low score.
+    assert body["verdict"] == "authentic"
+    assert 0 < body["risk_score"] <= 24
+    assert "not proof" in body["verdict_summary"]
+    assert body["verdict_reasons"] == []
 
 
 def test_metadata_is_returned(client):

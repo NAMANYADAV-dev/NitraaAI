@@ -200,7 +200,19 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
             <h2 className="font-display text-lg font-bold">All findings</h2>
             <span className="text-sm text-muted">{result.findings.length}</span>
           </div>
-          <p className="mt-1 text-sm text-muted">{verdict.meaning}</p>
+          {/* The scoring engine's own sentence, else the generic meaning. */}
+          <p className="mt-1 text-sm text-muted">{result.verdict_summary ?? verdict.meaning}</p>
+          {/* What decided the verdict: the strongest findings, by title. */}
+          {result.verdict_reasons?.length > 0 && (
+            <div className="mt-3 rounded-sm border border-line bg-paper px-3.5 py-2.5 text-sm">
+              <p className="font-semibold text-ink">Decided by</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted">
+                {result.verdict_reasons.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="mt-4 max-h-[calc(100vh-14rem)] overflow-y-auto pr-1">
             <FindingsList compact findings={result.findings} onSelect={(finding) => select(tabForTool(finding.tool))} />
           </div>

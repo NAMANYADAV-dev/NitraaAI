@@ -3,6 +3,13 @@
  *
  * Used by the results screen header. (Moved here from page.tsx so every
  * screen shows verdicts the same way.)
+ *
+ * The backend's scoring engine (scoring.py) also sends its own one-line
+ * summary; the results screen shows that when present. `meaning` here is
+ * the fallback for results without one.
+ *
+ * "authentic" is shown as "No signs found", not "Authentic": the checks
+ * found nothing, which is not proof the image is real.
  */
 
 import type { Verdict } from "@/types/api";
@@ -11,10 +18,13 @@ export const VERDICT: Record<Verdict, { label: string; colour: string; meaning: 
   unchecked: {
     label: "No verdict yet",
     colour: "text-muted",
-    meaning:
-      "The checks ran (see the findings), but the scoring that turns them into one verdict is not built yet. This is not an all-clear.",
+    meaning: "The checks ran (see the findings), but no overall verdict was given. This is not an all-clear.",
   },
-  authentic: { label: "Authentic", colour: "text-ok", meaning: "No signs of editing or hidden data were found." },
+  authentic: {
+    label: "No signs found",
+    colour: "text-ok",
+    meaning: "The checks that ran found no sign of editing or hidden data. That is not proof the image is real.",
+  },
   suspicious: { label: "Suspicious", colour: "text-warn", meaning: "Some findings need a closer look." },
   manipulated: { label: "Manipulated", colour: "text-bad", meaning: "There are strong signs this image was edited." },
   malicious: {

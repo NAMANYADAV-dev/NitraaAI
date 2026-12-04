@@ -13,8 +13,8 @@ TOOLS CONNECTED SO FAR:
              hidden pixels (content under transparent pixels)
     Each new tool is called in step 3 below: it adds its Findings to the
     shared list and stores its full result in its own field.
-    The risk score and verdict stay at their defaults (0, "unchecked") until
-    the scoring engine is written.
+    Step 4 hands ALL findings to the scoring engine (services/scoring.py),
+    which sets the risk score, verdict, summary and reasons.
 
 TRY IT (server running, from the /docs page or curl):
     curl -F "file=@photo.jpg" http://localhost:8000/api/analyze
@@ -31,6 +31,7 @@ from app.services.forensics.hidden_pixels import analyze_hidden_pixels
 from app.services.forensics.jpeg_quality import analyze_jpeg_quality
 from app.services.forensics.metadata import analyze_metadata
 from app.services.forensics.strings import analyze_strings
+from app.services.scoring import score_findings
 
 # A router is a group of related endpoints. main.py plugs it into the app
 # with the prefix "/api", so the full address is /api/analyze.
@@ -88,6 +89,11 @@ async def analyze_image(
     result.hidden_pixels = await run_in_threadpool(analyze_hidden_pixels, data)
     result.findings.extend(result.hidden_pixels.findings)
 
-    # `risk_score` and `verdict` keep their defaults (0 and "unchecked")
-    # until the scoring engine is written.
+    # Step 4: one overall answer from all findings together. Runs last, so
+    # every tool's findings are in. Cheap (no image work), so no thread.
+    score = score_findings(result.findings)
+    result.risk_score = score.risk_score
+    result.verdict = score.verdict
+    result.verdict_summary = score.summary
+    result.verdict_reasons = score.reasons
     return result
