@@ -58,6 +58,12 @@ function quietSummary(id: TabId, r: AnalysisResult): string {
             : r.histogram.comb_visible
               ? "Smooth"
               : "JPEG hides the comb";
+    case "pca":
+      return !r.pca?.applicable || r.pca.components.length === 0
+        ? "Not checked"
+        : r.pca.grey_like
+          ? "Almost no colour to split"
+          : "Colour components (look, no verdict)";
     case "gradient":
       return r.luminance_gradient?.applicable ? "Light direction view (look, no verdict)" : "Not checked";
     case "jpeg":

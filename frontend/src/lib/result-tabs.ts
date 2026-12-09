@@ -20,6 +20,7 @@ export type TabId =
   | "ghosts"
   | "histogram"
   | "gradient"
+  | "pca"
   | "strings"
   | "hidden"
   | "hashes";
@@ -93,6 +94,17 @@ export const TABS: TabInfo[] = [
     tool: "gradient",
     notApplicable: (r) =>
       r.luminance_gradient?.applicable ? null : "The image is too small or could not be read for the light direction view.",
+  },
+  {
+    id: "pca",
+    label: "PCA",
+    tool: "pca",
+    notApplicable: (r) =>
+      !r.pca?.applicable
+        ? "The image is too small or could not be read for the colour components."
+        : r.pca.components.length === 0
+          ? "The image is a single flat colour, so there is nothing to split into components."
+          : null,
   },
   { id: "strings", label: "Strings", tool: "strings" },
   // Never "not applicable": its tab always gives a clear answer for the

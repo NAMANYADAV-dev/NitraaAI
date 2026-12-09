@@ -33,6 +33,7 @@ from app.services.forensics.histogram import HistogramResult
 from app.services.forensics.jpeg_ghost import JpegGhostResult
 from app.services.forensics.jpeg_quality import JpegQualityResult
 from app.services.forensics.luminance_gradient import LuminanceGradientResult
+from app.services.forensics.pca import PcaResult
 from app.services.forensics.metadata import MetadataResult
 from app.services.forensics.noise import NoiseResult
 from app.services.forensics.strings import StringsResult
@@ -116,6 +117,9 @@ class AnalysisResult(BaseModel):
 
     # Phase 3: picture of which way the light falls (a view only, no verdict).
     luminance_gradient: LuminanceGradientResult | None = None
+
+    # Phase 3: colour components (a view only, no verdict).
+    pca: PcaResult | None = None
 
     # Overall risk: 0 = nothing suspicious ... 100 = very dangerous.
     # `ge`/`le` make Pydantic reject numbers outside 0-100.

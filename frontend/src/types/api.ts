@@ -371,6 +371,35 @@ export interface LuminanceGradientResult {
   findings: Finding[];
 }
 
+/** One colour component of the PCA view. */
+export interface PcaComponent {
+  /** 1, 2 or 3 (biggest first). */
+  number: number;
+  /** Share of all colour variation, 0-1. */
+  variance_share: number;
+  /** Direction in (R, G, B), unit length. */
+  axis: number[];
+  /** Grey picture, "data:image/png;base64,...". Mid-grey = the photo's average. */
+  image: string | null;
+}
+
+/** Phase 3 PCA view <-> backend/app/services/forensics/pca.py. A view only. */
+export interface PcaResult {
+  applicable: boolean;
+  analysed_width: number | null;
+  analysed_height: number | null;
+  downscaled: boolean;
+  /** Average colour (R, G, B), 0-255. */
+  mean_colour: number[] | null;
+  /** Colour left over after component 1, in 0-255 levels. */
+  colour_left: number | null;
+  /** Grey, one tint or washed out: components 2 and 3 show mostly noise. */
+  grey_like: boolean;
+  /** Empty for a single flat colour. */
+  components: PcaComponent[];
+  findings: Finding[];
+}
+
 /** Phase 3 thumbnail tool <-> backend/app/services/forensics/thumbnail.py. */
 export interface ThumbnailResult {
   /** Did the file carry an EXIF preview at all? */
@@ -431,6 +460,7 @@ export interface AnalysisResult {
   jpeg_ghost: JpegGhostResult | null;
   histogram: HistogramResult | null;
   luminance_gradient: LuminanceGradientResult | null;
+  pca: PcaResult | null;
   /** 0 = nothing suspicious ... 100 = very dangerous. */
   risk_score: number;
   verdict: Verdict;

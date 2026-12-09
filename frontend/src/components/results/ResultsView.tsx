@@ -20,6 +20,8 @@
  *     JPEG ghosts    Original <-> Ghost map slider + area markers
  *     Histogram      original only (the evidence is the chart in its panel)
  *     Gradient       Original <-> Gradient slider (light direction view)
+ *     PCA            Original <-> Component slider; the panel picks which of
+ *                    the three components (opens on 2, where edits show best)
  *     Hidden pixels  Original <-> Revealed slider (when something is hidden)
  *     other tabs     original + that tool's markers
  *
@@ -43,6 +45,7 @@ import JpegPanel from "@/components/tools/JpegPanel";
 import MetadataPanel from "@/components/tools/MetadataPanel";
 import NoisePanel from "@/components/tools/NoisePanel";
 import OverviewPanel from "@/components/tools/OverviewPanel";
+import PcaPanel from "@/components/tools/PcaPanel";
 import StringsPanel from "@/components/tools/StringsPanel";
 import ThumbnailPanel from "@/components/tools/ThumbnailPanel";
 import { formatBytes } from "@/lib/format";
@@ -63,6 +66,10 @@ interface ResultsViewProps {
 
 export default function ResultsView({ result, previewUrl, onReset }: ResultsViewProps) {
   const [active, setActive] = useState<TabId>("overview");
+  // PCA component on the slider. Kept here so the panel's buttons and the
+  // slider stay in step. Opens on 2: edits show best there.
+  const [pcaChoice, setPcaChoice] = useState(2);
+  const pcaComponent = result.pca?.components.find((c) => c.number === pcaChoice) ?? result.pca?.components[1];
   const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
   const activeTab = TABS.find((tab) => tab.id === active) ?? TABS[0];
   const verdict = VERDICT[result.verdict];
@@ -123,6 +130,13 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
           alt: "Light direction view: colour shows which way brightness rises, brightness how strongly",
         }
       : null,
+    pca: pcaComponent?.image
+      ? {
+          src: pcaComponent.image,
+          label: `Component ${pcaComponent.number}`,
+          alt: `Colour component ${pcaComponent.number}: mid-grey is the photo's average colour`,
+        }
+      : null,
     // Only when both have the same shape, so the wipe lines up.
     thumbnail:
       thumb?.image && thumb.aspect_matches && !thumb.letterboxed
@@ -150,6 +164,7 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
     ghosts: <JpegGhostPanel result={result} />,
     histogram: <HistogramPanel result={result} />,
     gradient: <GradientPanel result={result} />,
+    pca: <PcaPanel result={result} chosen={pcaComponent?.number ?? 2} onChoose={setPcaChoice} />,
     strings: <StringsPanel result={result} />,
     hidden: <HiddenPixelsPanel result={result} />,
     hashes: <HashesPanel result={result} />,

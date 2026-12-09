@@ -16,7 +16,8 @@ TOOLS CONNECTED SO FAR:
              copy-move (a part of the photo pasted elsewhere in it),
              JPEG ghosts (areas saved at a different quality before),
              histogram (comb of a brightness/contrast edit, clipping),
-             luminance gradient (a view of light direction; no verdict)
+             luminance gradient (a view of light direction; no verdict),
+             PCA (colour components; a view, no verdict)
     Each new tool is called in step 3 below: it adds its Findings to the
     shared list and stores its full result in its own field.
     Step 4 hands ALL findings to the scoring engine (services/scoring.py),
@@ -39,6 +40,7 @@ from app.services.forensics.histogram import analyze_histogram
 from app.services.forensics.jpeg_ghost import analyze_jpeg_ghost
 from app.services.forensics.jpeg_quality import analyze_jpeg_quality
 from app.services.forensics.luminance_gradient import analyze_luminance_gradient
+from app.services.forensics.pca import analyze_pca
 from app.services.forensics.metadata import analyze_metadata
 from app.services.forensics.noise import analyze_noise
 from app.services.forensics.strings import analyze_strings
@@ -134,6 +136,12 @@ async def analyze_image(
     # an editing tool in scoring, so it never changes the verdict.
     result.luminance_gradient = await run_in_threadpool(analyze_luminance_gradient, data)
     result.findings.extend(result.luminance_gradient.findings)
+
+    # Phase 3 - PCA: the photo's colours split into three components, where
+    # a pasted or recoloured area can show as a patch that does not match.
+    # A view only, like the gradient: INFO note, not an editing tool.
+    result.pca = await run_in_threadpool(analyze_pca, data)
+    result.findings.extend(result.pca.findings)
 
     # Step 4: one overall answer from all findings together. Runs last, so
     # every tool's findings are in. Cheap (no image work), so no thread.
