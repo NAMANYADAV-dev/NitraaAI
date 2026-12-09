@@ -25,6 +25,7 @@ from enum import Enum
 from pydantic import BaseModel, Field
 
 from app.schemas.finding import Finding
+from app.services.forensics.copy_move import CopyMoveResult
 from app.services.forensics.digest import DigestResult
 from app.services.forensics.ela import ElaResult
 from app.services.forensics.hidden_pixels import HiddenPixelsResult
@@ -100,6 +101,9 @@ class AnalysisResult(BaseModel):
 
     # Phase 3: is the sensor grain even, or are there smooth islands?
     noise: NoiseResult | None = None
+
+    # Phase 3: does a part of the photo appear twice (copied and pasted)?
+    copy_move: CopyMoveResult | None = None
 
     # Overall risk: 0 = nothing suspicious ... 100 = very dangerous.
     # `ge`/`le` make Pydantic reject numbers outside 0-100.

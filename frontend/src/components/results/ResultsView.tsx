@@ -16,6 +16,7 @@
  *     Thumbnail      Original <-> stored Preview slider (same shape only)
  *     ELA            Original <-> ELA slider + ELA markers
  *     Noise          Original <-> Noise map slider + smooth-area markers
+ *     Copy-move      Original <-> Copies slider + one tag on EACH copy
  *     Hidden pixels  Original <-> Revealed slider (when something is hidden)
  *     other tabs     original + that tool's markers
  *
@@ -28,6 +29,7 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 
 import FindingsList from "@/components/report/FindingsList";
+import CopyMovePanel from "@/components/tools/CopyMovePanel";
 import ElaPanel from "@/components/tools/ElaPanel";
 import HashesPanel from "@/components/tools/HashesPanel";
 import HiddenPixelsPanel from "@/components/tools/HiddenPixelsPanel";
@@ -38,7 +40,7 @@ import OverviewPanel from "@/components/tools/OverviewPanel";
 import StringsPanel from "@/components/tools/StringsPanel";
 import ThumbnailPanel from "@/components/tools/ThumbnailPanel";
 import { formatBytes } from "@/lib/format";
-import { getMarker } from "@/lib/markers";
+import { getMarker, getOtherCopy } from "@/lib/markers";
 import { TABS, tabForTool, type TabId } from "@/lib/result-tabs";
 import { SEVERITY, worstSeverity } from "@/lib/severity";
 import { VERDICT } from "@/lib/verdict";
@@ -80,10 +82,13 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
   // ---- Markers for the image area ------------------------------------------
   // A marker's number = its finding's position in the full findings list,
   // so it matches the number in the findings column.
+  // A copy-move finding also tags the twin copy, with the same number.
   const markers: StageMarker[] = result.findings.flatMap((finding, index) => {
-    const marker = getMarker(finding);
     const belongsHere = active === "overview" || finding.tool === activeTab.tool;
-    return marker && belongsHere ? [{ number: index + 1, ...marker }] : [];
+    if (!belongsHere) return [];
+    return [getMarker(finding), getOtherCopy(finding)].flatMap((point) =>
+      point ? [{ number: index + 1, ...point }] : [],
+    );
   });
 
   // Second image for the compare slider, when the tab has one.
@@ -92,6 +97,9 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
     ela: result.ela?.image ? { src: result.ela.image, label: "ELA", alt: "Error level analysis of the image" } : null,
     noise: result.noise?.image
       ? { src: result.noise.image, label: "Noise map", alt: "Noise map: bright squares have more sensor grain" }
+      : null,
+    copymove: result.copy_move?.image
+      ? { src: result.copy_move.image, label: "Copies", alt: "The photo faded to grey, one copy in saffron and its twin in teal" }
       : null,
     // Only when both have the same shape, so the wipe lines up.
     thumbnail:
@@ -115,6 +123,7 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
     thumbnail: <ThumbnailPanel result={result} previewUrl={previewUrl} />,
     ela: <ElaPanel result={result} />,
     noise: <NoisePanel result={result} />,
+    copymove: <CopyMovePanel result={result} />,
     jpeg: <JpegPanel result={result} />,
     strings: <StringsPanel result={result} />,
     hidden: <HiddenPixelsPanel result={result} />,

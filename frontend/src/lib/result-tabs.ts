@@ -15,6 +15,7 @@ export type TabId =
   | "thumbnail"
   | "ela"
   | "noise"
+  | "copymove"
   | "jpeg"
   | "strings"
   | "hidden"
@@ -52,6 +53,13 @@ export const TABS: TabInfo[] = [
     label: "Noise",
     tool: "noise",
     notApplicable: (r) => (r.noise?.applicable ? null : "The image is too small or could not be read for the grain check."),
+  },
+  {
+    id: "copymove",
+    label: "Copy-move",
+    tool: "copy-move",
+    notApplicable: (r) =>
+      r.copy_move?.applicable ? null : "The image is too small or could not be read for the copy-move check.",
   },
   {
     id: "jpeg",

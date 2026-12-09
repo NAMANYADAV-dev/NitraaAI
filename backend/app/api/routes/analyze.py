@@ -12,7 +12,8 @@ TOOLS CONNECTED SO FAR:
              strings (readable text hidden in the bytes),
              hidden pixels (content under transparent pixels)
     Phase 3: thumbnail (does the EXIF preview match the picture?),
-             noise (areas with unusually little sensor grain)
+             noise (areas with unusually little sensor grain),
+             copy-move (a part of the photo pasted elsewhere in it)
     Each new tool is called in step 3 below: it adds its Findings to the
     shared list and stores its full result in its own field.
     Step 4 hands ALL findings to the scoring engine (services/scoring.py),
@@ -27,6 +28,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from app.core.file_validation import read_upload, validate_image
 from app.schemas.analysis import AnalysisResult
+from app.services.forensics.copy_move import analyze_copy_move
 from app.services.forensics.digest import analyze_digest
 from app.services.forensics.ela import analyze_ela
 from app.services.forensics.hidden_pixels import analyze_hidden_pixels
@@ -102,6 +104,12 @@ async def analyze_image(
     # Smooth islands (healed, blurred, pasted) get markers, like ELA's.
     result.noise = await run_in_threadpool(analyze_noise, data)
     result.findings.extend(result.noise.findings)
+
+    # Phase 3 - copy-move: a part of the photo that appears twice (clone
+    # stamp, pasted copy). The slowest tool (about 1-4 s), so it runs in a
+    # thread like the others and the server stays free for other uploads.
+    result.copy_move = await run_in_threadpool(analyze_copy_move, data)
+    result.findings.extend(result.copy_move.findings)
 
     # Step 4: one overall answer from all findings together. Runs last, so
     # every tool's findings are in. Cheap (no image work), so no thread.

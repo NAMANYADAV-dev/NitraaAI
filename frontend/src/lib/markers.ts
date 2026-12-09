@@ -25,7 +25,16 @@ export interface Marker {
 }
 
 export function getMarker(finding: Finding): Marker | null {
-  const raw = finding.evidence?.marker;
+  return readPoint(finding.evidence?.marker);
+}
+
+/** Copy-move findings point at TWO places: the marker on one copy and
+ *  `other_copy` on its twin. Both get the same numbered tag. */
+export function getOtherCopy(finding: Finding): Marker | null {
+  return readPoint(finding.evidence?.other_copy);
+}
+
+function readPoint(raw: unknown): Marker | null {
   if (typeof raw !== "object" || raw === null) return null;
 
   const { x, y } = raw as Record<string, unknown>;

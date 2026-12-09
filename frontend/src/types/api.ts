@@ -257,6 +257,37 @@ export interface NoiseResult {
   findings: Finding[];
 }
 
+/** Two areas of the photo that are copies of each other. Positions are
+ *  the centres of the copies, 0 to 1. A = the upper copy, B = the other. */
+export interface ClonePair {
+  a_x: number;
+  a_y: number;
+  b_x: number;
+  b_y: number;
+  /** How far B is from A, in pixels of the original photo. */
+  shift_x: number;
+  shift_y: number;
+  /** Share of the photo each copy covers (0.03 = 3 %). */
+  area_share: number;
+  /** Matching 16 x 16 blocks behind it (more = stronger evidence). */
+  matches: number;
+}
+
+/** Phase 3 copy-move tool <-> backend/app/services/forensics/copy_move.py. */
+export interface CopyMoveResult {
+  applicable: boolean;
+  analysed_width: number | null;
+  analysed_height: number | null;
+  blocks_compared: number;
+  /** A repeating pattern (tiles, bricks ...) was seen and set aside. */
+  pattern_detected: boolean;
+  clones: ClonePair[];
+  /** Faded photo with copy A in saffron and copy B in teal,
+   *  "data:image/png;base64,...". `null` when nothing was copied. */
+  image: string | null;
+  findings: Finding[];
+}
+
 /** Phase 3 thumbnail tool <-> backend/app/services/forensics/thumbnail.py. */
 export interface ThumbnailResult {
   /** Did the file carry an EXIF preview at all? */
@@ -313,6 +344,7 @@ export interface AnalysisResult {
   hidden_pixels: HiddenPixelsResult | null;
   thumbnail: ThumbnailResult | null;
   noise: NoiseResult | null;
+  copy_move: CopyMoveResult | null;
   /** 0 = nothing suspicious ... 100 = very dangerous. */
   risk_score: number;
   verdict: Verdict;

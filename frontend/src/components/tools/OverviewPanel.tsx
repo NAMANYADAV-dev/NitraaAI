@@ -32,6 +32,14 @@ function quietSummary(id: TabId, r: AnalysisResult): string {
         : r.noise.hotspots.length
           ? `${r.noise.hotspots.length} smooth area(s)`
           : "Grain is even";
+    case "copymove":
+      return !r.copy_move?.applicable
+        ? "Not checked"
+        : r.copy_move.clones.length
+          ? `${r.copy_move.clones.length} copied area(s)`
+          : r.copy_move.pattern_detected
+            ? "Repeating pattern, nothing copied"
+            : "No copied areas";
     case "jpeg":
       return r.jpeg_quality?.estimated_quality ? `Quality ${r.jpeg_quality.estimated_quality}` : "Not a JPEG";
     case "strings":

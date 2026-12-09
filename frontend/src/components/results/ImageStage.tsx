@@ -75,7 +75,8 @@ export default function ImageStage({ src, alt, markers, compare }: ImageStagePro
 
             {markers.map((marker) => (
               <span
-                key={marker.number}
+                // Not just the number: a copy-move finding tags both copies.
+                key={`${marker.number}-${marker.x}-${marker.y}`}
                 className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[0_0_0_3px_rgb(255_159_28/0.35)]"
                 style={{ left: `${marker.x * 100}%`, top: `${marker.y * 100}%` }}
               >
