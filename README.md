@@ -29,7 +29,7 @@ You need **Python 3.12 or newer**, **Node.js 20 or newer**, and **uv** (`pip ins
 ```powershell
 cd backend
 uv sync
-uv run uvicorn app.main:app --reload
+uv run uvicorn app.main:app --reload --no-proxy-headers
 ```
 
 The server runs at http://localhost:8000. Check http://localhost:8000/health, and see the API docs at http://localhost:8000/docs.
@@ -63,7 +63,7 @@ Both parts read settings from a local file that is **never committed**. Copy the
 
 Both work without any copying while developing locally, because the defaults point at `localhost`.
 
-Secret keys (Google Vision, VirusTotal and others) go **only** in `backend/.env`. Never put them in a `NEXT_PUBLIC_` variable, because those are visible to every visitor.
+Secret keys (Gemini, VirusTotal and others) go **only** in `backend/.env`. Never put them in a `NEXT_PUBLIC_` variable, because those are visible to every visitor.
 
 ## Tests and checks
 

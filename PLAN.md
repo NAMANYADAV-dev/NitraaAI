@@ -43,15 +43,21 @@ AI-image detection, steganography checks, hidden-payload detection, copy-move de
 ### Location intelligence / OSINT ("where was this photo taken?")
 Example: upload a photo of the Golden Temple. The app should say **"Golden Temple (Harmandir Sahib), Amritsar, Punjab, India"**, show it on a map, show 2–3 related photos of the place and a short description.
 
-How it works, in order:
-1. **GPS from EXIF** (if present): show it on a map, then turn the coordinates into an address with OpenStreetMap Nominatim (free). Warn the user that their photo leaks location.
-2. **Landmark detection**: send the image to **Google Cloud Vision API** (`LANDMARK_DETECTION` + `WEB_DETECTION`). It returns the place name, its latitude/longitude, a "best guess" label, visually similar images and web pages that use the same image. This is the official API version of what Google Lens does.
-3. **Place info**: search the place name on **Wikipedia / Wikidata** (free) for a short description, and on **Wikimedia Commons** for 2–3 related photos.
-4. **OCR clues**: text in the image (shop signs, number plates, road signs) is read with Tesseract and added as extra clues, such as the language/script and city names.
-5. **AI fallback (optional)**: if no landmark is found, a vision LLM (e.g. Claude) can suggest the likely place from clues such as architecture, signs and vegetation, with a confidence level. Shown clearly as a guess.
-6. **Cross-check (the cybersecurity part)**: compare the EXIF GPS location with the detected landmark. If the EXIF says Delhi but the photo shows the Golden Temple in Amritsar, flag **"Location metadata does not match image content — possible tampering or spoofed GPS"**. Also compare the EXIF date with when the image first appeared online.
+How it works, in order (**updated 2026-12-09: local OCR + Gemini instead of Google Cloud Vision**):
+1. **GPS from EXIF** (if present): show it on a map, then turn the coordinates into an address with OpenStreetMap Nominatim (free). Warn the user that their photo leaks location. **Done** (`location/exif_gps.py`, `location/nominatim.py`, Location tab).
+2. **Local OCR** (runs on our own server, nothing leaves it): **Tesseract** reads text in the image (shop signs, road signs, number plates, boards) in English, Hindi and Punjabi. It gives the text (searchable, copyable, its own tab), the scripts found (Latin / Devanagari / Gurmukhi ...) and place-name clues. Always on, needs no key.
+3. **Place detection with Gemini** (Google's AI, free API key): only when the user presses **"Ask AI where this is"**, the backend sends Gemini a smaller copy of the image with **all metadata removed**, plus the OCR text marked as untrusted data. Gemini answers in a fixed JSON shape: place name, city, country, an estimated latitude/longitude, confidence (low / medium / high) and the visible clues it used (architecture, signs, script, vegetation). The answer is always shown as an **AI guess**, never as fact, and never changes the risk score on its own.
+4. **Place info**: search the place name on **Wikipedia / Wikidata** (free) for a short description, and on **Wikimedia Commons** for 2–3 related photos.
+5. **Cross-check (the cybersecurity part)**: compare the EXIF GPS position with Gemini's place. If the EXIF says Delhi but the photo shows the Golden Temple in Amritsar (hundreds of km apart, Gemini confidence high), flag **"Location metadata does not match image content — possible tampering or spoofed GPS"**. Distance thresholds depend on Gemini's confidence; a low-confidence guess never raises a finding.
 
-Result card: place name, confidence %, map pin, 2–3 related images, Wikipedia summary, pages where the image already appears online, and a match/mismatch verdict.
+Result card: place name, confidence, map pin, OCR clues, 2–3 related images, Wikipedia summary, and a match/mismatch verdict.
+
+**Gemini honest limits and privacy:**
+- **Free tier = limited requests** per minute and per day. When the limit is hit the app says "AI is busy, try again later"; nothing else breaks.
+- **On the free tier, Google's terms allow it to use what is sent to improve its products, and people may review it.** So Gemini is **never automatic**: the image goes to Google only after the user presses the button and sees this notice. A paid key (or the user's own key, see Bring-your-own-key) removes that use.
+- Gemini can be **wrong or invent places**, especially for ordinary streets. The confidence and clues are shown so the user can judge.
+- **Prompt injection**: text in the image (OCR) and metadata are untrusted. They are sent marked as data, Gemini is told to ignore instructions inside them, and its answer must match the JSON shape or it is thrown away.
+- The model name is a setting (`GEMINI_MODEL`), because Google renames models; check the current free model in Google's docs when the client is written.
 
 ### Device intelligence ("which phone took this, and is it old or vulnerable?")
 Example: the photo's metadata says OPPO, model "CPH2xxx". The app should say: **OPPO Reno X, launched March 2022, runs Android 12 / ColorOS 12, support ended in 2024, 14 known security issues in its software line**, and show a verdict like "Outdated, no longer receives security updates".
@@ -82,7 +88,7 @@ A **Settings** panel where each user can paste their own API keys to unlock deep
 | Key | Unlocks |
 |---|---|
 | **OpenAI** (also Anthropic / Gemini as other choices) | Plain-language summary of all findings, vision-based place guess, explanation of suspicious metadata, written case-report narrative |
-| Google Cloud Vision | Landmark detection (otherwise the site's own limited quota is used) |
+| Gemini | Place detection with the user's own key (otherwise the site's own free-tier key and its limits are used); a paid key also stops Google using the images to improve its products |
 | VirusTotal | Hash reputation lookup |
 
 How it is handled safely:
@@ -96,7 +102,7 @@ How it is handled safely:
 Buttons for **Google Lens, Yandex, TinEye and Bing**. These sites need the image at a public URL, so the app uploads it to temporary storage with a link that expires after ~10 minutes, then opens each site with that link. The user must tick a consent box first, because the image leaves their device.
 
 ### OCR
-Reads text inside the image (Tesseract.js, runs in the browser). Supports English, Hindi, Punjabi and other languages. Results are searchable and copyable, and feed into location detection.
+Reads text inside the image with **Tesseract on our own server** (local, free, no key, nothing sent anywhere). Supports English, Hindi, Punjabi and other languages. Results are searchable and copyable, and feed into place detection as clues.
 
 ### Reporting
 - **Risk score dashboard**: one combined verdict from all checks (Authentic / Suspicious / Manipulated / Malicious payload).
@@ -124,19 +130,19 @@ Reads text inside the image (Tesseract.js, runs in the browser). Supports Englis
 | C2PA | **c2pa-python** | Content Credentials. |
 | AI detection | **PyTorch / ONNX Runtime + an open AI-image detector model** (Hugging Face) | Runs on the backend; can be swapped or upgraded without touching the frontend. |
 | Backend validation | **Pydantic v2** | Request/response models; shared schema with the frontend via the OpenAPI spec. |
-| Backend HTTP client | **httpx (async)** | Calls Google Vision, NVD, Wikipedia and other outside APIs. |
+| Backend HTTP client | **httpx (async)** | Calls Gemini, Nominatim, NVD, Wikipedia and other outside APIs. |
 | Background jobs | FastAPI BackgroundTasks first; **Celery/RQ + Redis** later | Slow checks (AI detection, reverse search) run without blocking the request. |
 | Rate limiting | slowapi | Per-IP limits on all routes. |
 | Backend tests | pytest + httpx test client | |
-| OCR | tesseract.js | Text in images (eng, hin, pan, ...). |
-| Landmark / place detection | Google Cloud Vision API (Landmark + Web Detection) | Official "Google Lens"-style results; free tier ~1,000 requests/month per feature. |
+| OCR | **Tesseract** (local, on the backend, via `pytesseract`) | Text in images (eng, hin, pan, ...). Free, private. Needs the Tesseract program installed (Docker image: apt; Windows: the Tesseract installer). |
+| Landmark / place detection | **Gemini API** (free key from Google AI Studio), on the user's click only | Reads the image and OCR clues, returns a place guess as JSON. Free tier has rate limits and Google may use free-tier content to improve its products. |
 | Place info and related photos | Wikipedia REST API, Wikidata, Wikimedia Commons API | Free, no key. |
 | Reverse geocoding | OpenStreetMap Nominatim | GPS → address, free (1 request/second limit). |
 | Reverse-search temp hosting | Cloudflare R2 / S3 with expiring signed URLs | Needed for Google Lens / Yandex / TinEye links. |
 | Device launch date and specs | Wikidata + Wikipedia, backup web-search API (Brave Search / SerpAPI / Tavily) | Model code → name, launch date. |
 | Version support status | endoflife.date API | Free, no key. |
 | Vulnerability lookup | NVD CVE API (NIST), CISA KEV list, Android Security Bulletins, vendor bulletins | Public sources only; cache results (NVD has rate limits). |
-| AI place guess (optional) | Vision LLM API (e.g. Claude) | Fallback when no landmark is found. |
+| AI place guess | Gemini (above) | The same call gives the place and the clues; no separate fallback needed. |
 | Hashing | Web Crypto API (SHA) in the browser for instant digest; **hashlib + imagehash (pHash)** in the backend | |
 | PDF report | **WeasyPrint or ReportLab** (backend) | Case report generated server-side from the Finding list. |
 | Frontend validation | zod | Validates forms and API responses in the UI. |
@@ -147,8 +153,8 @@ Reads text inside the image (Tesseract.js, runs in the browser). Supports Englis
 | Deployment | Frontend: **Vercel (free Hobby)**. Backend: **Docker container on Hugging Face Spaces (free)**, or Render / Fly.io / Railway | The backend cannot run on Vercel: exiftool, OpenCV and the AI model are too big for serverless functions. See section 7. |
 
 **Architecture:** two services.
-- **Next.js (TypeScript)** is the user interface: upload, image viewer, result tabs, map, risk dashboard. It also does quick, private in-browser work (preview, SHA hashes, OCR with tesseract.js).
-- **FastAPI (Python)** does all the real analysis: ELA, noise, copy-move, metadata, security checks, AI detection, Google Vision / Wikipedia / NVD lookups, risk score and PDF report. All third-party API keys live here only.
+- **Next.js (TypeScript)** is the user interface: upload, image viewer, result tabs, map, risk dashboard. It also does quick, private in-browser work (preview, SHA hashes).
+- **FastAPI (Python)** does all the real analysis: ELA, noise, copy-move, metadata, security checks, AI detection, OCR (Tesseract), Gemini / Nominatim / Wikipedia / NVD lookups, risk score and PDF report. All third-party API keys live here only.
 - They talk over a REST API. The frontend gets TypeScript types generated from FastAPI's OpenAPI spec (`openapi-typescript`), so both sides always agree on the data shapes.
 - **The browser uploads images directly to FastAPI** (not through a Next.js proxy), because Vercel functions reject request bodies over ~4.5 MB. FastAPI's CORS is locked to the Vercel site's domain. The backend URL is public, so it is protected by rate limiting, size limits and (later) API tokens.
 
@@ -157,7 +163,7 @@ Browser ──loads UI──> Next.js on Vercel (free)
    │
    └──uploads image directly──> FastAPI in Docker (Hugging Face Spaces / Render / Fly.io)
                                    ├──> Pillow / OpenCV / exiftool / ONNX
-                                   └──> Google Vision, Wikipedia, NVD, CISA KEV, endoflife.date
+                                   └──> Gemini, Nominatim, Wikipedia, NVD, CISA KEV, endoflife.date
 ```
 
 ---
@@ -195,7 +201,7 @@ Image_Data_Detection/
         forensics/                # ela, noise, clone_detect, jpeg_quality, ghosts, pca, ...
         security/                 # magic_bytes, trailing_data, stego, payload_scan
         ai_detect/                # ONNX / PyTorch AI-image detector, c2pa
-        location/                 # exif_gps, google_vision, wikipedia, nominatim, cross_check
+        location/                 # exif_gps, nominatim, ocr (tesseract), gemini, wikipedia, cross_check
         device/                   # model lookup, launch date, endoflife, nvd, cisa_kev
         reverse_search/           # temp upload + Lens / Yandex / TinEye / Bing links
         scoring.py                # Combines findings into the risk score
@@ -241,9 +247,9 @@ Main API endpoints (all return `Finding` lists plus tool-specific data):
 | **3. Advanced forensics** | Noise, copy-move, luminance gradient, PCA, JPEG ghosts, thumbnail mismatch, histograms, GPS map. |
 | **4. Security intelligence** | Magic-byte check, trailing data/polyglots, stego (LSB/chi-square/RS), payload scan, pHash, VirusTotal lookup. |
 | **5. AI and authenticity** | AI-image detector (ONNX), C2PA, AI-tool metadata signatures. |
-| **5b. Location intelligence** | GPS map + reverse geocoding, OCR, Google Vision landmark detection, Wikipedia info + related photos, EXIF-vs-content location cross-check, one-click reverse image search. |
+| **5b. Location intelligence** | GPS map + reverse geocoding (done), local Tesseract OCR, Gemini place detection on click, Wikipedia info + related photos, EXIF-vs-content location cross-check, one-click reverse image search. |
 | **5c. Device intelligence** | Phone model detection, launch date and age, software support status (endoflife.date), CVE lookup (NVD + CISA KEV + vendor bulletins), photo-date vs launch-date cross-check. |
-| **5d. Bring-your-own-key settings** | Settings panel (OpenAI / Anthropic / Gemini / Google Vision / VirusTotal keys), per-request key header, key test button, AI summary and place-guess features, prompt-injection safe prompts. |
+| **5d. Bring-your-own-key settings** | Settings panel (OpenAI / Anthropic / Gemini / VirusTotal keys), per-request key header, key test button, AI summary and place-guess features, prompt-injection safe prompts. |
 | **6. Reports and accounts** | Risk score engine, PDF case report, login, saved case history, deploy (Vercel). |
 
 ---
@@ -279,6 +285,6 @@ Why the backend is **not** on Vercel:
 
 Free-tier trade-offs to expect: slow cold start after idle time on some hosts, limited CPU, and the AI detector will be slower than on a paid GPU server.
 - Keep the VirusTotal key on the user's side or in server env vars, never in client code.
-- Keep Google Vision and other API keys in server env vars only; call them from API routes, never from the browser.
-- Ask for consent before any image is sent to an outside service (Google Vision, reverse search, LLM).
+- Keep the Gemini and other API keys in server env vars only; call them from API routes, never from the browser.
+- Ask for consent before any image is sent to an outside service (Gemini, reverse search, other LLMs). Strip its metadata first.
 - Cache place lookups by image hash so the same image does not use API quota twice.

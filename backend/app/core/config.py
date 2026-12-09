@@ -52,6 +52,20 @@ class Settings(BaseSettings):
     # ---- Rate limiting ---------------------------------------------------
     # Format "count/period", for example "20/minute".
     rate_limit: str = "20/minute"
+    # How many proxies of OUR host stand in front of the app (see
+    # core/client_ip.py). 0 = none (your PC): the X-Forwarded-For header is
+    # ignored. 1 = Hugging Face Spaces. Wrong values let visitors fake their
+    # IP (too high) or share one limit (too low).
+    trusted_proxy_hops: int = 0
+
+    # ---- Analyses at once (core/analysis_gate.py) -------------------------
+    # How many images are analysed at the same time (2 = the 2 CPUs of the
+    # free Hugging Face server). More uploads wait for a free slot.
+    max_concurrent_analyses: int = 2
+    # How long an upload may wait for a free slot before "503 busy".
+    analysis_queue_wait_s: float = 20.0
+    # Longest one analysis may take; checked before each tool starts.
+    analysis_time_limit_s: float = 90.0
 
     # ---- Address lookup (Phase 5, location/nominatim.py) -----------------
     # Turns a photo's GPS position into an address with OpenStreetMap
@@ -64,9 +78,21 @@ class Settings(BaseSettings):
     # Nominatim's rules require a name that identifies the app.
     nominatim_user_agent: str = "NetraAI/0.1 (image forensics; address lookup for photo GPS)"
 
+    # ---- Place detection with Gemini (Phase 5) ---------------------------
+    # Google's AI reads the photo and OCR clues and guesses the place. ONLY on
+    # the user's click; the image goes with its metadata removed. Empty key =
+    # the "Ask AI where this is" button is hidden. Free keys: Google AI Studio.
+    # Free tier: rate limits, and Google may use what is sent to improve its
+    # products (the website tells the user before sending).
+    gemini_api_key: str = ""
+    # Google renames models: check the current free model in Google's Gemini
+    # API docs when the client is written, and set it here.
+    gemini_model: str = ""
+    # false = never send anything to Gemini, even with a key.
+    place_detection_enabled: bool = True
+
     # ---- Optional site-owner API keys -----------------------------------
     # Empty string = not configured. Features that need a key check for this.
-    google_vision_api_key: str = ""
     virustotal_api_key: str = ""
     nvd_api_key: str = ""
 

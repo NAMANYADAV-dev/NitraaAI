@@ -56,10 +56,13 @@ dependencies = [
     "python-magic-bin>=0.4.14; sys_platform == 'win32'",
 
     # httpx: modern HTTP client. Used later to call outside APIs
-    # (Google Vision, Wikipedia, NVD). Also used by the tests.
+    # (Gemini, Nominatim, Wikipedia, NVD). Also used by the tests.
     "httpx>=0.27",
 
-    # slowapi: rate limiting, e.g. "max 20 requests per minute per IP".
+    # slowapi: kept ONLY because it installs `limits`, which our own rate
+    # limiter (app/core/rate_limit.py) uses. slowapi's middleware is not used:
+    # it stopped seeing FastAPI's included routes and limited nothing. Swap
+    # this line for "limits>=5.0" (and re-lock with uv) when convenient.
     # Protects the free-hosted backend from abuse.
     "slowapi>=0.1.9",
 

@@ -31,8 +31,9 @@ TRY IT (server running, from the /docs page or curl):
 from fastapi import APIRouter, File, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
+from app.core.analysis_gate import Deadline, gate
 from app.core.file_validation import read_upload, validate_image
-from app.schemas.analysis import AnalysisResult
+from app.schemas.analysis import AnalysisResult, FileInfo
 from app.services.forensics.copy_move import analyze_copy_move
 from app.services.forensics.digest import analyze_digest
 from app.services.forensics.ela import analyze_ela
@@ -68,82 +69,97 @@ async def analyze_image(
     # back the verified file info (real type, size, pixels, SHA-256).
     file_info = validate_image(data, filename=file.filename)
 
+    # Step 2b: wait for a free analysis slot (503 "busy" if none frees up),
+    # then analyse within the time limit (core/analysis_gate.py). Bad files
+    # were turned away above, so they never take a slot.
+    async with gate.slot():
+        return await _run_tools(data, file_info)
+
+
+async def _run_tools(data: bytes, file_info: FileInfo) -> AnalysisResult:
+    """Steps 3 and 4: every tool, then the score. Runs inside a slot."""
     result = AnalysisResult(file=file_info)
+    deadline = Deadline()
+
+    async def run(tool, *args):
+        # Stop before the next tool once the time limit has passed (503).
+        deadline.check()
+        return await run_in_threadpool(tool, *args)
 
     # Step 3: run each analysis tool on the (now trusted) bytes.
-    # Tools do heavy, blocking work. `run_in_threadpool` runs them on a
+    # Tools do heavy, blocking work. `run` (above) uses `run_in_threadpool`: a
     # worker thread, so the server can keep answering other visitors
     # (e.g. /health) while one image is being analysed.
 
     # Phase 2 - digest: MD5 / SHA-1 / SHA-256 and the extension check.
     # It needs the cleaned filename and the REAL type from the security gate.
-    result.digest = await run_in_threadpool(analyze_digest, data, file_info.filename, file_info.mime_type)
+    result.digest = await run(analyze_digest, data, file_info.filename, file_info.mime_type)
     result.findings.extend(result.digest.findings)
 
     # Phase 2 - metadata (EXIF): camera, software, dates, GPS.
-    result.metadata = await run_in_threadpool(analyze_metadata, data)
+    result.metadata = await run(analyze_metadata, data)
     result.findings.extend(result.metadata.findings)
 
     # Phase 2 - JPEG quality: how hard the image was compressed when last
     # saved. (ELA, the next tool, will use this estimate.)
-    result.jpeg_quality = await run_in_threadpool(analyze_jpeg_quality, data)
+    result.jpeg_quality = await run(analyze_jpeg_quality, data)
     result.findings.extend(result.jpeg_quality.findings)
 
     # Phase 2 - ELA: re-save at quality 90 and look for areas that change
     # differently. Its hotspot findings carry a `marker`, which places the
     # numbered saffron tag on that spot of the image in the browser.
-    result.ela = await run_in_threadpool(analyze_ela, data)
+    result.ela = await run(analyze_ela, data)
     result.findings.extend(result.ela.findings)
 
     # Phase 2 - strings: readable text in the file's text blocks and after
     # the end of the image (code, addresses, hidden data). Uses the REAL type
     # to know how to walk the file's structure.
-    result.strings = await run_in_threadpool(analyze_strings, data, file_info.mime_type)
+    result.strings = await run(analyze_strings, data, file_info.mime_type)
     result.findings.extend(result.strings.findings)
 
     # Phase 2 - hidden pixels: pictures kept in invisible (alpha = 0) pixels.
     # Does nothing for JPEGs, which have no transparency.
-    result.hidden_pixels = await run_in_threadpool(analyze_hidden_pixels, data)
+    result.hidden_pixels = await run(analyze_hidden_pixels, data)
     result.findings.extend(result.hidden_pixels.findings)
 
     # Phase 3 - thumbnail: the small preview the camera stored in EXIF,
     # compared with the picture. A mismatch shows the photo before an edit.
-    result.thumbnail = await run_in_threadpool(analyze_thumbnail, data)
+    result.thumbnail = await run(analyze_thumbnail, data)
     result.findings.extend(result.thumbnail.findings)
 
     # Phase 3 - noise: the sensor's grain should be even across the photo.
     # Smooth islands (healed, blurred, pasted) get markers, like ELA's.
-    result.noise = await run_in_threadpool(analyze_noise, data)
+    result.noise = await run(analyze_noise, data)
     result.findings.extend(result.noise.findings)
 
     # Phase 3 - copy-move: a part of the photo that appears twice (clone
     # stamp, pasted copy). The slowest tool (about 1-4 s), so it runs in a
     # thread like the others and the server stays free for other uploads.
-    result.copy_move = await run_in_threadpool(analyze_copy_move, data)
+    result.copy_move = await run(analyze_copy_move, data)
     result.findings.extend(result.copy_move.findings)
 
     # Phase 3 - JPEG ghosts: re-saves the photo at many qualities to see
     # whether some area was saved at a different quality before the rest.
     # JPEGs only; other formats return quietly with no findings.
-    result.jpeg_ghost = await run_in_threadpool(analyze_jpeg_ghost, data)
+    result.jpeg_ghost = await run(analyze_jpeg_ghost, data)
     result.findings.extend(result.jpeg_ghost.findings)
 
     # Phase 3 - histogram: the brightness counts for the chart, and the
     # "comb" a brightness/contrast edit leaves (lossless files only: JPEG
     # saving hides it, and the tool says so).
-    result.histogram = await run_in_threadpool(analyze_histogram, data)
+    result.histogram = await run(analyze_histogram, data)
     result.findings.extend(result.histogram.findings)
 
     # Phase 3 - luminance gradient: a picture of which way the light falls,
     # for the user to look at. A view only: its note is INFO and it is NOT
     # an editing tool in scoring, so it never changes the verdict.
-    result.luminance_gradient = await run_in_threadpool(analyze_luminance_gradient, data)
+    result.luminance_gradient = await run(analyze_luminance_gradient, data)
     result.findings.extend(result.luminance_gradient.findings)
 
     # Phase 3 - PCA: the photo's colours split into three components, where
     # a pasted or recoloured area can show as a patch that does not match.
     # A view only, like the gradient: INFO note, not an editing tool.
-    result.pca = await run_in_threadpool(analyze_pca, data)
+    result.pca = await run(analyze_pca, data)
     result.findings.extend(result.pca.findings)
 
     # Phase 5 - GPS from EXIF: the position for the map, and whether the
@@ -151,8 +167,9 @@ async def analyze_image(
     # there is a real position: OpenStreetMap Nominatim gets the position
     # ROUNDED to about 100 m (never the image). It never raises and gives
     # up after 5 s, so a slow or down Nominatim cannot break the analysis.
-    result.gps = await run_in_threadpool(analyze_gps, data)
+    result.gps = await run(analyze_gps, data)
     if result.gps.latitude is not None and result.gps.longitude is not None:
+        deadline.check()
         result.gps.address = await lookup_address(result.gps.latitude, result.gps.longitude)
     result.findings.extend(result.gps.findings)
 

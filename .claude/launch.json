@@ -4,7 +4,7 @@
     {
       "name": "backend",
       "runtimeExecutable": "F:/Documents/Image_Data_Detection/backend/.venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--reload", "--port", "8000"],
+      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--reload", "--port", "8000", "--no-proxy-headers"],
       "cwd": "backend",
       "port": 8000
     },

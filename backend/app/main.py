@@ -11,20 +11,21 @@ WHAT IT DOES:
     It also has one tiny route, GET /health, to check the server is alive.
 
 HOW TO RUN (from the /backend folder, later):
-    uv run uvicorn app.main:app --reload
+    uv run uvicorn app.main:app --reload --no-proxy-headers
+    (ALWAYS with --no-proxy-headers: otherwise uvicorn trusts X-Forwarded-For
+    from 127.0.0.1 and swaps in whatever IP a visitor wrote, before
+    core/client_ip.py can see the real one. The Dockerfile does the same.)
     then open  http://localhost:8000/health   and   http://localhost:8000/docs
 """
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image
-from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.errors import RateLimitExceeded
-from slowapi.middleware import SlowAPIMiddleware
-from slowapi.util import get_remote_address
 
 from app.api.routes import analyze
+from app.core.client_ip import client_key
 from app.core.config import get_settings
+from app.core.rate_limit import RateLimiter, RateLimitMiddleware
 
 settings = get_settings()
 
@@ -51,6 +52,18 @@ app = FastAPI(
 )
 
 # ---------------------------------------------------------------------------
+# 2. Rate limiting  (core/rate_limit.py)
+# ---------------------------------------------------------------------------
+# Counts requests per visitor and answers "429 Too Many Requests" when the
+# limit from .env (RATE_LIMIT, e.g. "20/minute") is passed - before the upload
+# is even read. The visitor's REAL IP is read in core/client_ip.py: behind the
+# host's proxy (TRUSTED_PROXY_HOPS) and in a way the visitor cannot fake.
+# Added BEFORE CORS, so CORS wraps it and the browser can read a 429.
+limiter = RateLimiter(settings.rate_limit, client_key)
+app.state.limiter = limiter
+app.add_middleware(RateLimitMiddleware, limiter=limiter)
+
+# ---------------------------------------------------------------------------
 # 1. CORS  (Cross-Origin Resource Sharing)
 # ---------------------------------------------------------------------------
 # The browser blocks a website from calling another website's API unless that
@@ -63,18 +76,6 @@ app.add_middleware(
     allow_headers=["*"],            # includes our future X-AI-Key header
     allow_credentials=False,        # no cookies are used, so keep it off
 )
-
-# ---------------------------------------------------------------------------
-# 2. Rate limiting  (slowapi)
-# ---------------------------------------------------------------------------
-# Counts requests per client IP and answers "429 Too Many Requests" when the
-# limit from .env (RATE_LIMIT, e.g. "20/minute") is passed.
-# NOTE: on some hosts all traffic arrives through a proxy, so every user
-# looks like the same IP. We will check this when we deploy.
-limiter = Limiter(key_func=get_remote_address, default_limits=[settings.rate_limit])
-app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
-app.add_middleware(SlowAPIMiddleware)
 
 
 # ---------------------------------------------------------------------------
@@ -106,8 +107,7 @@ async def add_security_headers(request: Request, call_next):
 app.include_router(analyze.router, prefix="/api")
 
 
-@app.get("/health", tags=["system"])
-@limiter.exempt  # hosting dashboards ping this often; do not rate-limit it
+@app.get("/health", tags=["system"])  # not rate-limited (core/rate_limit.py FREE_PATHS)
 async def health() -> dict[str, str]:
     """Tiny check that the server is running. Returns {"status": "ok"}."""
     return {"status": "ok", "service": "netraai-backend", "env": settings.app_env}

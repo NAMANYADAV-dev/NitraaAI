@@ -57,15 +57,17 @@ USER app
 
 # Use the libraries uv installed in /app/.venv. Production mode hides /docs.
 # Hugging Face Spaces sends traffic to port 7860; other hosts can set PORT.
+# TRUSTED_PROXY_HOPS=1: Hugging Face's one proxy adds the visitor's real IP
+# to X-Forwarded-For (read safely in app/core/client_ip.py).
 ENV PATH="/app/.venv/bin:$PATH" \
     APP_ENV=production \
-    PORT=7860
+    PORT=7860 \
+    TRUSTED_PROXY_HOPS=1
 
 EXPOSE 7860
 
 # Start the server.
-#   --proxy-headers / --forwarded-allow-ips: free hosts put a proxy in front
-#   of the app. These make uvicorn read the visitor's REAL IP from the proxy,
-#   so rate limiting counts each visitor separately instead of everyone as
-#   the proxy's single IP.
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*'"]
+#   --no-proxy-headers: uvicorn's own proxy handling with "*" trusts the FIRST
+#   X-Forwarded-For entry, which the visitor can write themselves (fake IPs
+#   would dodge the rate limit). app/core/client_ip.py reads it safely instead.
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --no-proxy-headers"]
