@@ -13,6 +13,9 @@
  *   It stays stuck to the top while you scroll ("sticky"), and it highlights
  *   the link for the section you are currently looking at.
  *
+ *   On other pages (e.g. /privacy) the links go back to those sections of
+ *   the home page ("/#about"), and are always shown.
+ *
  * WHY "use client":
  *   Knowing which section is on screen needs the browser (scroll position).
  *
@@ -20,6 +23,7 @@
  *   The "Shirorekha" wordmark (components/layout/Logo.tsx).
  */
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import Logo from "@/components/layout/Logo";
@@ -37,8 +41,13 @@ export default function Navbar() {
   const [active, setActive] = useState<SectionId>("home");
   // On the results screen (or while analysing) the home sections are gone,
   // so the links are replaced by one "New analysis" button.
-  const onHomeScreen = useAnalysisStore((s) => s.status === "idle");
+  const pathname = usePathname();
+  const onHomePage = pathname === "/";
+  // Links are hidden only on the home page's results screen.
+  const onHomeScreen = useAnalysisStore((s) => s.status === "idle") || !onHomePage;
   const reset = useAnalysisStore((s) => s.reset);
+  // "#about" on the home page; "/#about" from another page.
+  const sectionHref = (id: string) => (onHomePage ? `#${id}` : `/#${id}`);
 
   useEffect(() => {
     // On every scroll, work out which section the reader is in:
@@ -75,7 +84,7 @@ export default function Navbar() {
       <nav aria-label="Main" className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-5 sm:px-6">
         {/* The logo always goes home; on the results screen that also means
             clearing the current analysis. */}
-        <a href="#home" aria-label="NetraAI home" onClick={() => !onHomeScreen && reset()}>
+        <a href={sectionHref("home")} aria-label="NetraAI home" onClick={() => !onHomeScreen && reset()}>
           <Logo />
         </a>
 
@@ -98,11 +107,11 @@ export default function Navbar() {
             On phones the numbers are hidden so all three links fit. */
         <ul className="flex h-full items-stretch gap-1 sm:gap-6">
           {LINKS.map(({ id, label }, index) => {
-            const isActive = active === id;
+            const isActive = onHomePage && active === id;
             return (
               <li key={id} className="flex">
                 <a
-                  href={`#${id}`}
+                  href={sectionHref(id)}
                   // aria-current tells screen readers which link is the current one.
                   aria-current={isActive ? "location" : undefined}
                   className={[

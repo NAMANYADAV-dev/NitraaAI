@@ -1,0 +1,167 @@
+/**
+ * privacy/page.tsx  -  the Privacy page (/privacy).
+ *
+ * WHAT IT DOES:
+ *   Says in plain words what happens to a photo and to the visitor's data:
+ *   what goes where, what is kept and for how long, and what is NOT done.
+ *
+ * KEEP IT TRUE (this page is a promise):
+ *   Every sentence must match how the code really works. When you change
+ *   one of these, change this page in the SAME commit:
+ *     - upload and analysis        backend/app/api/routes/analyze.py
+ *     - address lookup + its cache backend/app/services/location/nominatim.py
+ *     - the map (loads on click)   components/tools/LocationPanel.tsx, GpsMap.tsx
+ *     - rate limit / logs          backend/app/core/rate_limit.py, errors.py, Dockerfile
+ *     - hosts                      Vercel (website), Hugging Face (backend)
+ *   Before adding Gemini place detection (or anything else that sends data
+ *   to another service), add it here and update LAST_UPDATED.
+ *
+ * A server component with fixed text: pre-built once, no browser code.
+ */
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+export const metadata: Metadata = {
+  title: "Privacy | NetraAI",
+  description: "What happens to your photo on NetraAI: analysed in memory, never saved, nothing sold or tracked.",
+};
+
+const LAST_UPDATED = "9 December 2026";
+
+const SUMMARY = [
+  "Your photo is analysed in our server's memory and then thrown away. It is never written to disk or a database.",
+  "No account, no cookies, no analytics, no ads, no tracking.",
+  "The results exist only in your browser tab. Close or reload it and they are gone.",
+  "If the photo has a GPS position, only that position, rounded to about 100 m, is sent to OpenStreetMap to find the address.",
+  "The map loads from OpenStreetMap only when you press “Show map”.",
+];
+
+function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="border-t border-line py-10">
+      <h2 id={id} className="font-display text-2xl font-bold tracking-[-0.015em]">
+        {title}
+      </h2>
+      <div className="mt-4 max-w-[68ch] space-y-4 leading-relaxed text-muted [&_strong]:font-semibold [&_strong]:text-ink">
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function Outside({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="font-medium text-iris underline underline-offset-2 hover:text-ink">
+      {children}
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
+}
+
+export default function PrivacyPage() {
+  return (
+    <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-16">
+      <p className="font-display text-sm font-semibold uppercase tracking-[0.12em] text-iris">Privacy</p>
+      <h1 className="mt-3 font-display text-4xl font-extrabold tracking-[-0.03em] sm:text-5xl">
+        What happens to your photo
+      </h1>
+      <p className="mt-4 text-sm text-muted">Last updated {LAST_UPDATED}</p>
+
+      {/* ---------- the short version ---------- */}
+      <div className="mt-10 rounded-xl border border-line bg-surface p-6 sm:p-8">
+        <h2 className="font-display text-lg font-bold">The short version</h2>
+        <ul className="mt-4 space-y-3">
+          {SUMMARY.map((line) => (
+            <li key={line} className="flex gap-3 leading-relaxed">
+              <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0 text-ok">
+                <path d="m5 12.5 4.5 4.5L19 7.5" />
+              </svg>
+              <span>{line}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="mt-6">
+        <Section id="photo" title="Your photo">
+          <p>
+            When you choose a photo, your browser sends it over an encrypted connection (https) to our analysis
+            server. The server keeps it <strong>only in memory</strong> while the checks run, sends the results back,
+            and then lets it go. <strong>It is never written to disk, never put in a database, and never shared or
+            sold.</strong> We do not use your photos to train anything.
+          </p>
+          <p>
+            The results, including the pictures the checks make, are kept <strong>only in your browser tab</strong>.
+            Nothing is stored on our side, so we cannot show them to anyone, and they disappear when you close or
+            reload the tab.
+          </p>
+          <p>
+            A tip: the results show everything hidden inside the file, such as its GPS position and camera details.
+            Think before you share a screenshot of them.
+          </p>
+        </Section>
+
+        <Section id="location" title="If the photo has a GPS position">
+          <p>
+            Many phones save where a photo was taken. To turn that position into an address, our server asks{" "}
+            <Outside href="https://nominatim.org/">Nominatim</Outside>, OpenStreetMap&rsquo;s address service. It sends{" "}
+            <strong>only the position, rounded to about 100 m</strong>. It never sends the photo, its name, or anything
+            about you.
+          </p>
+          <p>
+            So the same place is not asked twice, the server remembers that rounded position and its address{" "}
+            <strong>in memory for at most one hour</strong>. This is not linked to the photo or to you, and it is gone
+            when the server restarts.
+          </p>
+          <p>
+            <strong>The map is off until you press &ldquo;Show map&rdquo;.</strong> Then your browser loads the map
+            pictures directly from OpenStreetMap, which sees your IP address and the area on the map, as any website
+            you visit would. The &ldquo;Open in OpenStreetMap&rdquo; link opens their website. See the{" "}
+            <Outside href="https://osmfoundation.org/wiki/Privacy_Policy">OpenStreetMap privacy policy</Outside>.
+          </p>
+        </Section>
+
+        <Section id="server" title="What our server sees">
+          <p>
+            Like every website, our server sees your IP address when your browser connects. We use it only to stop
+            abuse: it counts how many photos come from one address in the last minute (20 at most). That count lives
+            in memory and is dropped after about a minute.
+          </p>
+          <p>
+            We do <strong>not</strong> keep a log of visits or uploads. If something breaks, the server writes a short
+            error note with the type of problem and where in our code it happened, but{" "}
+            <strong>nothing from your photo and not your IP address</strong>.
+          </p>
+        </Section>
+
+        <Section id="hosts" title="Where NetraAI runs">
+          <p>
+            The website is hosted by <Outside href="https://vercel.com/legal/privacy-policy">Vercel</Outside> and the
+            analysis server runs on <Outside href="https://huggingface.co/privacy">Hugging Face</Outside>&rsquo;s
+            computers, so your photo passes through their machines while it is analysed. Your photo goes straight
+            from your browser to the analysis server, not through Vercel. Like any host, both handle the network
+            traffic and may keep their own technical logs, such as IP addresses, under their privacy policies.
+          </p>
+          <p>
+            The fonts and all the code come from our own website. No outside scripts are loaded, and the
+            browser is told to block any page connection except to our own analysis server.
+          </p>
+        </Section>
+
+        <Section id="changes" title="If this changes">
+          <p>
+            If we ever add a feature that sends something to another service, for example an AI guess of where a photo
+            was taken, it will stay off until you choose it, it will say what is sent before it sends it, and this page
+            will be updated first.
+          </p>
+          <p>
+            <Link href="/" className="font-medium text-iris underline underline-offset-2 hover:text-ink">
+              Back to NetraAI
+            </Link>
+          </p>
+        </Section>
+      </div>
+    </main>
+  );
+}

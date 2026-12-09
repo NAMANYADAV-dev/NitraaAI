@@ -18,7 +18,7 @@
  *   This page holds no state of its own.
  */
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import Hero from "@/components/home/Hero";
 import ResultsView from "@/components/results/ResultsView";
@@ -39,7 +39,14 @@ export default function Home() {
 
   // Every screen change starts at the top of the page (e.g. after dropping
   // an image half-way down, or pressing "Analyse another image").
+  // Only when the screen really CHANGES, not when the page first appears:
+  // a link such as /#about (e.g. from the Privacy page) must still land on
+  // its section. (Comparing with the last status, rather than a "first
+  // time" flag, also works when React runs effects twice while developing.)
+  const lastStatus = useRef(status);
   useEffect(() => {
+    if (lastStatus.current === status) return;
+    lastStatus.current = status;
     window.scrollTo({ top: 0 });
   }, [status]);
 

@@ -31,8 +31,11 @@ NOMINATIM'S USAGE RULES (https://operations.osmfoundation.org/policies/nominatim
       apart. (One lock per server process; run one process, or use your own
       Nominatim, when traffic grows.)
     - A User-Agent naming the app: settings.nominatim_user_agent.
-    - Keep results: answers are cached by rounded position (1,000 kept), so
-      a photo uploaded twice is looked up once.
+    - Keep results: answers are cached by rounded position, so a photo
+      uploaded twice is looked up once. PRIVACY: only the rounded position
+      and its address are kept - never the photo, file name or visitor -
+      in memory, for at most CACHE_TTL_S (1 hour) and 1,000 places. The
+      privacy page (frontend/src/app/privacy/page.tsx) promises this.
     - Show "(c) OpenStreetMap contributors": `attribution` in the result.
     - Light use only: for a busy site, set NOMINATIM_URL to your own server.
 
@@ -56,6 +59,7 @@ ROUND_TO = 3                  # decimals sent: 0.001 degrees = about 110 m
 TIMEOUT_S = 5.0               # whole lookup, waiting for our turn included
 MIN_GAP_S = 1.1               # between two requests (the rule is 1 a second)
 CACHE_SIZE = 1000
+CACHE_TTL_S = 3600.0          # a kept address is forgotten after 1 hour
 MAX_TEXT = 200                # longest name kept from the answer
 MAX_DISPLAY = 400             # longest full address kept
 ATTRIBUTION = "© OpenStreetMap contributors"
@@ -89,7 +93,7 @@ class AddressResult(BaseModel):
 # ---------------------------------------------------------------------------
 # Cache and the 1-request-a-second spacing (shared by all uploads)
 # ---------------------------------------------------------------------------
-_cache: "OrderedDict[tuple[float, float], AddressResult]" = OrderedDict()
+_cache: "OrderedDict[tuple[float, float], tuple[float, AddressResult]]" = OrderedDict()   # key -> (kept at, result)
 _locks: dict[int, asyncio.Lock] = {}
 _last_request = 0.0
 # How requests travel when no client is passed. None = the real internet.
@@ -114,9 +118,20 @@ def clear_cache() -> None:
     _last_request = 0.0
 
 
+def _forget_old() -> None:
+    """Drop answers kept longer than CACHE_TTL_S. Entries are in the order
+    they were kept, so the old ones are at the front."""
+    now = time.monotonic()
+    while _cache:
+        kept_at, _ = next(iter(_cache.values()))
+        if now - kept_at <= CACHE_TTL_S:
+            break
+        _cache.popitem(last=False)
+
+
 def _remember(key: tuple[float, float], result: AddressResult) -> None:
-    _cache[key] = result
-    _cache.move_to_end(key)
+    _cache.pop(key, None)
+    _cache[key] = (time.monotonic(), result)
     while len(_cache) > CACHE_SIZE:
         _cache.popitem(last=False)          # drop the oldest
 
@@ -208,9 +223,9 @@ async def lookup_address(latitude: float, longitude: float, client: httpx.AsyncC
         return AddressResult(status="not_found")
 
     key = (round(latitude, ROUND_TO), round(longitude, ROUND_TO))
+    _forget_old()
     if key in _cache:
-        _cache.move_to_end(key)
-        return _cache[key].model_copy()
+        return _cache[key][1].model_copy()
 
     try:
         result = await asyncio.wait_for(_ask(*key, client), TIMEOUT_S)

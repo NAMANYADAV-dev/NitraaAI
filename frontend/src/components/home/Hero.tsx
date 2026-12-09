@@ -16,6 +16,7 @@
  *   the chosen file goes through the same checks.
  */
 
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import UploadDropzone from "@/components/upload/UploadDropzone";
@@ -151,7 +152,12 @@ export default function Hero({ onFile }: HeroProps) {
         <LightTable>
           <UploadDropzone onFile={onFile} inputId={INPUT_ID} />
         </LightTable>
-        <p className="mt-3 text-sm text-muted">Your image is analysed and not saved.</p>
+        <p className="mt-3 text-sm text-muted">
+          Your image is analysed and not saved.{" "}
+          <Link href="/privacy" className="font-medium text-iris underline-offset-2 hover:underline">
+            Privacy
+          </Link>
+        </p>
       </div>
     </div>
   );

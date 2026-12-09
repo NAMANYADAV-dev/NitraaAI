@@ -21,6 +21,7 @@
  *   The closing button opens the file picker (a browser action).
  */
 
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 /* ---- Tiny line icons, drawn with the current text colour -------------- */
@@ -71,7 +72,7 @@ const AUDIENCE = [
 const PROMISES = [
   {
     title: "Your image stays private",
-    text: "It is analysed in memory and never saved on our server.",
+    text: "It is analysed in memory and never saved on our server. No accounts, cookies or tracking.",
     // lock
     icon: (
       <Icon>
@@ -172,6 +173,9 @@ export default function About() {
         <div>
           <h3 className="mb-5 font-display text-xl font-bold tracking-[-0.01em]">What we promise</h3>
           <IconList items={PROMISES} />
+          <Link href="/privacy" className="mt-6 inline-block font-display text-[15px] font-semibold text-iris hover:underline">
+            Read exactly what happens to your photo &rarr;
+          </Link>
         </div>
       </div>
 

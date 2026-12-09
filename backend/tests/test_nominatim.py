@@ -251,6 +251,29 @@ def test_only_the_newest_answers_are_kept(monkeypatch):
     assert len(fake.requests) == 5
 
 
+def test_kept_answers_are_forgotten_after_an_hour(monkeypatch):
+    """Privacy promise: a kept address is dropped after CACHE_TTL_S."""
+    clock = [1000.0]
+    monkeypatch.setattr(nominatim.time, "monotonic", lambda: clock[0])
+    fake = FakeNominatim()
+    run(fake, GOLDEN_TEMPLE)
+    clock[0] += nominatim.CACHE_TTL_S - 1
+    run(fake, GOLDEN_TEMPLE)                          # 59:59 later: still kept
+    assert len(fake.requests) == 1
+    clock[0] += 2
+    run(fake, (10.0, 10.0))                           # any lookup clears the old ones
+    assert len(nominatim._cache) == 1                 # only the new place is kept
+    run(fake, GOLDEN_TEMPLE)                          # forgotten: asked again
+    assert len(fake.requests) == 3
+
+
+def test_only_the_rounded_position_and_address_are_kept():
+    run(FakeNominatim(), GOLDEN_TEMPLE)
+    [(key, (_, result))] = nominatim._cache.items()
+    assert key == (31.62, 74.875)                     # rounded, not the photo's exact position
+    assert result.sent_latitude == 31.62
+
+
 # ----------------------------------------------------------- spacing --
 def test_requests_are_spaced_out_even_when_asked_together(monkeypatch):
     monkeypatch.setattr(nominatim, "MIN_GAP_S", 0.2)

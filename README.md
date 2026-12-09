@@ -78,6 +78,20 @@ npx tsc --noEmit
 npm run lint
 ```
 
+**Before each deploy, check the packages for known security holes:**
+
+```powershell
+cd frontend
+npm audit
+```
+
+```powershell
+cd backend
+uvx pip-audit --disable-pip --no-deps -r requirements-audit.txt
+```
+
+(Make `requirements-audit.txt` first with `uv export --no-dev --no-hashes --no-emit-project -o requirements-audit.txt`; it is not committed.) The Docker build also stops if its exiftool is older than 12.38, which had serious holes.
+
 ## Security built in
 
 Every upload passes a security gate before anything else reads it:
@@ -86,12 +100,14 @@ Every upload passes a security gate before anything else reads it:
 - **Size limit:** checked while reading, so huge uploads are cut off early.
 - **Pixel limit:** stops "decompression bomb" images that expand to gigabytes in memory.
 - **Broken files:** rejected before any tool opens them.
-- **Rate limiting** per visitor, **CORS** locked to the frontend's address, and strict **security headers** on every response.
-- **No storage:** images are analysed in memory and never saved.
+- **Rate limiting** per visitor (real IP behind the host's proxy, cannot be faked), at most 2 analyses at once with a time limit each, **CORS** locked to the frontend's address (checked at start-up), and strict **security headers** on the API and the website.
+- **Clean errors and logs:** no data from uploads, and no visitor IPs, in replies or logs. API keys are hidden even if the settings are printed.
+- **No storage:** images are analysed in memory and never saved. The full promise is the website's Privacy page (`frontend/src/app/privacy/page.tsx`); keep it true when the code changes.
 
-## Deploying (free)
+## Deploying
 
-- **Frontend → Vercel.** Set `NEXT_PUBLIC_API_URL` to the backend's public address.
-- **Backend → a Docker host**, such as Hugging Face Spaces (Docker), Render or Fly.io. The image listens on port `7860`. Set `ALLOWED_ORIGINS` to your Vercel address.
+- **Frontend → Vercel (free).** Set `NEXT_PUBLIC_API_URL` to the backend's public address **before** the first build (the website's security rules are built from it).
+- **Backend → Hugging Face Spaces (Docker).** Docker Spaces need Hugging Face PRO ($9/month, checked December 2026). The image listens on port `7860` and sets `TRUSTED_PROXY_HOPS=1`. In the Space's settings set `ALLOWED_ORIGINS` to your Vercel address (https, no "/" at the end) and put API keys under **Secrets**.
+- One analysis of a 12 MP photo needs about 0.9 GB of memory (measured), so hosts with 512 MB free plans (Render free) are too small.
 
 The backend cannot run on Vercel itself: OpenCV, exiftool and the AI models are too large for its serverless functions. PLAN.md section 7 explains why.

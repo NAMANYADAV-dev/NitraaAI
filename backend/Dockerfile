@@ -37,6 +37,14 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libmagic1 libimage-exiftool-perl \
     && rm -rf /var/lib/apt/lists/*
 
+# Safety check: exiftool reads untrusted uploads, and old versions had
+# serious holes (12.23 and older: a crafted image could run code,
+# CVE-2021-22204; fixed again in 12.38, CVE-2022-23935). Stop the build if
+# the installed one is older than 12.38. Rebuilding the image picks up
+# Debian's security updates.
+RUN v="$(exiftool -ver)" && echo "exiftool $v" \
+    && python -c "import sys; v = '$v'; sys.exit(0 if tuple(map(int, v.split('.')[:2])) >= (12, 38) else 'exiftool ' + v + ' is too old (need 12.38+)')"
+
 # The `uv` tool, copied from its official image (same tool as on your PC).
 COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /usr/local/bin/uv
 

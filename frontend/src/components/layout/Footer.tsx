@@ -17,10 +17,12 @@
  *   changes once a year. (This is the pattern from the Next.js docs.)
  *
  * KEEP IT TRUE:
- *   The privacy line must match how the backend really works (see About.tsx).
+ *   The privacy line must match how the backend really works (the full
+ *   promise is app/privacy/page.tsx).
  */
 
 import { cacheLife } from "next/cache";
+import Link from "next/link";
 
 import Logo from "@/components/layout/Logo";
 
@@ -30,10 +32,12 @@ async function getCurrentYear() {
   return new Date().getFullYear();
 }
 
+// "/#..." so the links also work from other pages, such as /privacy.
 const LINKS = [
-  { href: "#home", label: "Home" },
-  { href: "#how-it-works", label: "How it works" },
-  { href: "#about", label: "About" },
+  { href: "/#home", label: "Home" },
+  { href: "/#how-it-works", label: "How it works" },
+  { href: "/#about", label: "About" },
+  { href: "/privacy", label: "Privacy" },
 ];
 
 export default async function Footer() {
@@ -45,9 +49,9 @@ export default async function Footer() {
         {/* ---------- top row ---------- */}
         <div className="flex flex-col gap-8 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <a href="#home" aria-label="NetraAI home">
+            <Link href="/#home" aria-label="NetraAI home">
               <Logo />
-            </a>
+            </Link>
             <p className="mt-4 max-w-[34ch] text-sm leading-relaxed text-muted">
               Image forensics and security intelligence. A second pair of eyes for every photo.
             </p>
@@ -57,12 +61,12 @@ export default async function Footer() {
             <ul className="flex flex-wrap gap-x-6 gap-y-2">
               {LINKS.map((link) => (
                 <li key={link.href}>
-                  <a
+                  <Link
                     href={link.href}
                     className="font-display text-[15px] font-semibold text-muted transition-colors hover:text-iris"
                   >
                     {link.label}
-                  </a>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -72,7 +76,12 @@ export default async function Footer() {
         {/* ---------- bottom row ---------- */}
         <div className="mt-10 flex flex-col gap-2 border-t border-line pt-6 text-sm text-muted sm:flex-row sm:justify-between">
           <p>&copy; {year} NetraAI</p>
-          <p>Images are analysed in memory and never saved.</p>
+          <p>
+            Images are analysed in memory and never saved.{" "}
+            <Link href="/privacy" className="font-medium text-iris underline-offset-2 hover:underline">
+              How we handle your data
+            </Link>
+          </p>
         </div>
       </div>
     </footer>

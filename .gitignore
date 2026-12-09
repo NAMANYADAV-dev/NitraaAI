@@ -24,3 +24,6 @@ node_modules/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Package list made for the security audit (README "Tests and checks")
+requirements-audit.txt
