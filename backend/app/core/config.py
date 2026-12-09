@@ -53,6 +53,17 @@ class Settings(BaseSettings):
     # Format "count/period", for example "20/minute".
     rate_limit: str = "20/minute"
 
+    # ---- Address lookup (Phase 5, location/nominatim.py) -----------------
+    # Turns a photo's GPS position into an address with OpenStreetMap
+    # Nominatim. Only ROUNDED coordinates are sent (about 100 m), never the
+    # image. Set ADDRESS_LOOKUP_ENABLED=false to send nothing at all.
+    address_lookup_enabled: bool = True
+    # The public server allows 1 request a second and light use only. For a
+    # busy site, point this at your own Nominatim (or a compatible service).
+    nominatim_url: str = "https://nominatim.openstreetmap.org"
+    # Nominatim's rules require a name that identifies the app.
+    nominatim_user_agent: str = "NetraAI/0.1 (image forensics; address lookup for photo GPS)"
+
     # ---- Optional site-owner API keys -----------------------------------
     # Empty string = not configured. Features that need a key check for this.
     google_vision_api_key: str = ""

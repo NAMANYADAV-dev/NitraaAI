@@ -124,7 +124,7 @@ export default function PcaPanel({ result, chosen, onChoose }: PcaPanelProps) {
               tabIndex={on ? 0 : -1}
               onClick={() => onChoose(c.number)}
               onKeyDown={onKey}
-              className={`flex flex-col rounded-md border p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+              className={`flex flex-col rounded-md border p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-iris ${
                 on ? "border-ink bg-paper" : "border-line hover:border-muted"
               }`}
             >

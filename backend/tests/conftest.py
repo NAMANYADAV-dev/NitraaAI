@@ -8,11 +8,13 @@ WHAT IT DOES:
 
 import io
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.main import app
+from app.services.location import nominatim
 
 
 @pytest.fixture(autouse=True)  # autouse = runs before EVERY test automatically
@@ -21,6 +23,19 @@ def reset_rate_limiter():
     Without this, many tests in a row would hit the 20/minute rate limit
     (the test client always looks like the same IP address)."""
     app.state.limiter.reset()
+
+
+@pytest.fixture(autouse=True)
+def no_internet_address_lookup(monkeypatch):
+    """No test may reach the real OpenStreetMap. Any upload with GPS now
+    looks up an address, so the lookup is pointed at a fake server that
+    answers "503 unavailable" - unless a test puts its own fake server in
+    `nominatim._transport`. Also: an empty cache, and no 1.1 s spacing."""
+    nominatim.clear_cache()
+    monkeypatch.setattr(nominatim, "MIN_GAP_S", 0.0)
+    monkeypatch.setattr(nominatim, "_transport", httpx.MockTransport(lambda _request: httpx.Response(503)))
+    yield
+    nominatim.clear_cache()
 
 
 @pytest.fixture

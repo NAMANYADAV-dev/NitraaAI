@@ -13,6 +13,7 @@
  *
  *   Image area per tab:
  *     Overview       original + every marker
+ *     Location       original only (the place, address and on-click map are in its panel)
  *     Thumbnail      Original <-> stored Preview slider (same shape only)
  *     ELA            Original <-> ELA slider + ELA markers
  *     Noise          Original <-> Noise map slider + smooth-area markers
@@ -42,6 +43,7 @@ import HistogramPanel from "@/components/tools/HistogramPanel";
 import HashesPanel from "@/components/tools/HashesPanel";
 import HiddenPixelsPanel from "@/components/tools/HiddenPixelsPanel";
 import JpegPanel from "@/components/tools/JpegPanel";
+import LocationPanel from "@/components/tools/LocationPanel";
 import MetadataPanel from "@/components/tools/MetadataPanel";
 import NoisePanel from "@/components/tools/NoisePanel";
 import OverviewPanel from "@/components/tools/OverviewPanel";
@@ -156,6 +158,7 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
   const panel = {
     overview: <OverviewPanel result={result} onOpen={(id) => select(id)} />,
     metadata: result.metadata ? <MetadataPanel metadata={result.metadata} /> : null,
+    location: <LocationPanel result={result} />,
     thumbnail: <ThumbnailPanel result={result} previewUrl={previewUrl} />,
     ela: <ElaPanel result={result} />,
     noise: <NoisePanel result={result} />,

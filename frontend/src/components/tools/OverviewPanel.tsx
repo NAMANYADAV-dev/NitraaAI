@@ -16,6 +16,14 @@ import { ToolPanel } from "./PanelParts";
 /** One line that sums up a tool when it has no findings worth showing. */
 function quietSummary(id: TabId, r: AnalysisResult): string {
   switch (id) {
+    case "location": {
+      const gps = r.gps;
+      if (!gps?.has_gps_block) return "No GPS location";
+      if (gps.latitude === null) return "GPS block without a position";
+      const where = gps.address?.status === "found" ? (gps.address.city ?? gps.address.country) : null;
+      const clocks = gps.clocks_agree === false ? " · clocks disagree" : "";
+      return `${where ? `Near ${where}` : "GPS position found"}${clocks}`;
+    }
     case "metadata":
       return r.metadata?.has_exif ? `${Object.keys(r.metadata.tags).length} metadata tags` : "No camera metadata";
     case "thumbnail":

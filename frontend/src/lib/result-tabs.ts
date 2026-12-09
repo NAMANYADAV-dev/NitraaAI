@@ -12,6 +12,7 @@ import type { AnalysisResult } from "@/types/api";
 export type TabId =
   | "overview"
   | "metadata"
+  | "location"
   | "thumbnail"
   | "ela"
   | "noise"
@@ -37,6 +38,12 @@ export interface TabInfo {
 export const TABS: TabInfo[] = [
   { id: "overview", label: "Overview", tool: null },
   { id: "metadata", label: "Metadata", tool: "metadata" },
+  {
+    id: "location",
+    label: "Location",
+    tool: "gps",
+    notApplicable: (r) => (r.gps?.has_gps_block ? null : "This photo carries no GPS location."),
+  },
   {
     id: "thumbnail",
     label: "Thumbnail",

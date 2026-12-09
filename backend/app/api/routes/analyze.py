@@ -17,7 +17,8 @@ TOOLS CONNECTED SO FAR:
              JPEG ghosts (areas saved at a different quality before),
              histogram (comb of a brightness/contrast edit, clipping),
              luminance gradient (a view of light direction; no verdict),
-             PCA (colour components; a view, no verdict)
+             PCA (colour components; a view, no verdict),
+             GPS from EXIF (map position, clock check) + its address
     Each new tool is called in step 3 below: it adds its Findings to the
     shared list and stores its full result in its own field.
     Step 4 hands ALL findings to the scoring engine (services/scoring.py),
@@ -41,6 +42,8 @@ from app.services.forensics.jpeg_ghost import analyze_jpeg_ghost
 from app.services.forensics.jpeg_quality import analyze_jpeg_quality
 from app.services.forensics.luminance_gradient import analyze_luminance_gradient
 from app.services.forensics.pca import analyze_pca
+from app.services.location.exif_gps import analyze_gps
+from app.services.location.nominatim import lookup_address
 from app.services.forensics.metadata import analyze_metadata
 from app.services.forensics.noise import analyze_noise
 from app.services.forensics.strings import analyze_strings
@@ -142,6 +145,16 @@ async def analyze_image(
     # A view only, like the gradient: INFO note, not an editing tool.
     result.pca = await run_in_threadpool(analyze_pca, data)
     result.findings.extend(result.pca.findings)
+
+    # Phase 5 - GPS from EXIF: the position for the map, and whether the
+    # GPS clock agrees with the camera clock. Then the address, only when
+    # there is a real position: OpenStreetMap Nominatim gets the position
+    # ROUNDED to about 100 m (never the image). It never raises and gives
+    # up after 5 s, so a slow or down Nominatim cannot break the analysis.
+    result.gps = await run_in_threadpool(analyze_gps, data)
+    if result.gps.latitude is not None and result.gps.longitude is not None:
+        result.gps.address = await lookup_address(result.gps.latitude, result.gps.longitude)
+    result.findings.extend(result.gps.findings)
 
     # Step 4: one overall answer from all findings together. Runs last, so
     # every tool's findings are in. Cheap (no image work), so no thread.

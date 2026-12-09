@@ -69,7 +69,11 @@ DECAY = 0.5         # each next finding from the same tool counts this much less
 MAX_REASONS = 3
 
 # Tools whose findings are about EDITING the picture or its metadata.
-EDITING_TOOLS = {"metadata", "ela", "jpeg-quality", "thumbnail", "noise", "copy-move", "jpeg-ghost", "histogram"}
+# "gps": its clock check catches a location or date taken from another
+# occasion (MEDIUM when over a day apart).
+EDITING_TOOLS = {
+    "metadata", "ela", "jpeg-quality", "thumbnail", "noise", "copy-move", "jpeg-ghost", "histogram", "gps",
+}
 # Tools whose findings are about HIDING data or code in the file.
 HIDING_TOOLS = {"strings", "hidden-pixels"}
 

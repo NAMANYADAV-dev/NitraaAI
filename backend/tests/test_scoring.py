@@ -106,6 +106,20 @@ def test_medium_editing_evidence_from_two_tools_is_manipulated():
     assert set(result.reasons) == {"Saved by editing software: Adobe Photoshop", "Pasted area"}
 
 
+def test_gps_from_another_day_counts_as_editing_evidence():
+    """GPS clock 2 days off the camera clock (MEDIUM) + a MEDIUM edit sign."""
+    result = score_findings([
+        f("gps", MEDIUM, "GPS time and camera time disagree"),
+        f("metadata", MEDIUM, "Saved by editing software: Adobe Photoshop"),
+    ])
+    assert result.verdict == Verdict.MANIPULATED
+
+
+def test_gps_clock_low_alone_stays_authentic():
+    """A reused old GPS fix (LOW) on its own is not evidence of editing."""
+    assert score_findings([f("gps", LOW, "GPS time and camera time disagree")]).verdict == Verdict.AUTHENTIC
+
+
 def test_high_editing_finding_is_manipulated():
     result = score_findings([f("metadata", HIGH, "Thumbnail shows a different picture")])
     assert result.verdict == Verdict.MANIPULATED

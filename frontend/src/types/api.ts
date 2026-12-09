@@ -400,6 +400,59 @@ export interface PcaResult {
   findings: Finding[];
 }
 
+/** Address for a GPS position <-> backend/app/services/location/nominatim.py. */
+export interface AddressResult {
+  /** found / not_found (e.g. open sea) / unavailable (slow, down) / disabled (site owner) */
+  status: "found" | "not_found" | "unavailable" | "disabled";
+  place_name: string | null;
+  road: string | null;
+  suburb: string | null;
+  city: string | null;
+  state: string | null;
+  postcode: string | null;
+  country: string | null;
+  /** Two letters, e.g. "IN". */
+  country_code: string | null;
+  display_name: string | null;
+  osm_url: string | null;
+  /** What actually left our server (rounded to about 100 m). */
+  sent_latitude: number | null;
+  sent_longitude: number | null;
+  source: string;
+  /** Must be shown with the address: "© OpenStreetMap contributors". */
+  attribution: string;
+  license_url: string;
+}
+
+/** Phase 5 GPS from EXIF <-> backend/app/services/location/exif_gps.py. */
+export interface GpsResult {
+  has_gps_block: boolean;
+  /** "pillow" or "exifread" (the backup reader). */
+  reader: string | null;
+  /** + north / - south. Null when the block has no usable position. */
+  latitude: number | null;
+  /** + east / - west. */
+  longitude: number | null;
+  /** Metres; negative = below sea level. */
+  altitude_m: number | null;
+  /** Where the camera pointed: 0 = north, 90 = east. */
+  direction_deg: number | null;
+  direction_ref: string | null;
+  /** How far off the position may be, metres. */
+  accuracy_m: number | null;
+  gps_time_utc: string | null;
+  camera_time: string | null;
+  /** Camera (in UTC) minus GPS, minutes. */
+  clock_difference_min: number | null;
+  /** Worked out from the clocks when the phone wrote no zone, e.g. "+05:30". */
+  inferred_zone: string | null;
+  /** null = could not compare. */
+  clocks_agree: boolean | null;
+  map_url: string | null;
+  address: AddressResult | null;
+  findings: Finding[];
+}
+
 /** Phase 3 thumbnail tool <-> backend/app/services/forensics/thumbnail.py. */
 export interface ThumbnailResult {
   /** Did the file carry an EXIF preview at all? */
@@ -461,6 +514,7 @@ export interface AnalysisResult {
   histogram: HistogramResult | null;
   luminance_gradient: LuminanceGradientResult | null;
   pca: PcaResult | null;
+  gps: GpsResult | null;
   /** 0 = nothing suspicious ... 100 = very dangerous. */
   risk_score: number;
   verdict: Verdict;
