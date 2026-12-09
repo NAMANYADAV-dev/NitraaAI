@@ -18,8 +18,56 @@ WHY THIS IS USEFUL:
 """
 
 from functools import lru_cache
+from urllib.parse import urlsplit
 
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def parse_origins(text: str, production: bool) -> list[str]:
+    """Check and clean ALLOWED_ORIGINS ("a,b") into a list of origins.
+
+    An origin is ONLY scheme + host (+ port): "https://my-app.vercel.app".
+    The browser compares it letter by letter, so common slips are fixed
+    ("https://My-App.vercel.app/" -> "https://my-app.vercel.app") and real
+    mistakes stop the server at start-up with a clear message, instead of a
+    website that silently cannot reach the backend - or a backend that
+    accepts any website.
+
+    Always refused: "*" or any wildcard (would let EVERY website use the
+    API - note that anyone can publish a site on *.vercel.app), paths
+    ("https://x.app/page"), anything not http/https.
+    On the live server (production) also refused: http:// and localhost,
+    and an empty list.
+    """
+    origins: list[str] = []
+    for raw in text.split(","):
+        item = raw.strip()
+        if not item:
+            continue
+        if "*" in item:
+            raise ValueError(f"ALLOWED_ORIGINS: wildcards are not allowed ({item!r}). List each website address.")
+        parts = urlsplit(item)
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            raise ValueError(f"ALLOWED_ORIGINS: {item!r} is not a website address like https://my-app.vercel.app")
+        if parts.path not in ("", "/") or parts.query or parts.fragment or parts.username or parts.password:
+            raise ValueError(f"ALLOWED_ORIGINS: {item!r} must be only the address, like https://my-app.vercel.app (no path)")
+        try:
+            port = parts.port
+        except ValueError:
+            raise ValueError(f"ALLOWED_ORIGINS: {item!r} has an invalid port") from None
+        default_port = 443 if parts.scheme == "https" else 80
+        origin = f"{parts.scheme}://{parts.hostname}" + (f":{port}" if port and port != default_port else "")
+        if production:
+            if parts.scheme != "https":
+                raise ValueError(f"ALLOWED_ORIGINS: the live server only accepts https addresses ({item!r})")
+            if parts.hostname in ("localhost", "127.0.0.1", "::1") or parts.hostname.endswith(".localhost"):
+                raise ValueError(f"ALLOWED_ORIGINS: remove {item!r} on the live server (local addresses only)")
+        if origin not in origins:
+            origins.append(origin)
+    if production and not origins:
+        raise ValueError("ALLOWED_ORIGINS is empty: set it to your website address, e.g. https://my-app.vercel.app")
+    return origins
 
 
 class Settings(BaseSettings):
@@ -31,6 +79,9 @@ class Settings(BaseSettings):
         env_file=".env",        # file to read (run the backend from /backend)
         env_file_encoding="utf-8",
         extra="ignore",         # ignore unknown names in .env instead of crashing
+        # A bad setting stops the server with an error in the host's logs.
+        # Never print the values given with it: they include API keys.
+        hide_input_in_errors=True,
     )
 
     # ---- General ---------------------------------------------------------
@@ -38,9 +89,10 @@ class Settings(BaseSettings):
     app_env: str = "development"
 
     # ---- CORS ------------------------------------------------------------
-    # Kept as ONE comma-separated string, exactly like in .env, e.g.
-    # "http://localhost:3000,https://my-app.vercel.app".
-    # (We split it into a list in the property below.)
+    # The websites allowed to call this API from a browser. ONE
+    # comma-separated string, exactly like in .env, e.g.
+    # "http://localhost:3000" on your PC, "https://my-app.vercel.app" live.
+    # Checked by parse_origins() above: a wrong value stops the server.
     allowed_origins: str = "http://localhost:3000"
 
     # ---- Upload limits ---------------------------------------------------
@@ -84,7 +136,9 @@ class Settings(BaseSettings):
     # the "Ask AI where this is" button is hidden. Free keys: Google AI Studio.
     # Free tier: rate limits, and Google may use what is sent to improve its
     # products (the website tells the user before sending).
-    gemini_api_key: str = ""
+    # SecretStr: printing or logging the settings shows "**********", never
+    # the key. Code that calls Gemini reads it with .get_secret_value().
+    gemini_api_key: SecretStr = SecretStr("")
     # Google renames models: check the current free model in Google's Gemini
     # API docs when the client is written, and set it here.
     gemini_model: str = ""
@@ -92,9 +146,13 @@ class Settings(BaseSettings):
     place_detection_enabled: bool = True
 
     # ---- Optional site-owner API keys -----------------------------------
-    # Empty string = not configured. Features that need a key check for this.
-    virustotal_api_key: str = ""
-    nvd_api_key: str = ""
+    # Empty = not configured. Features that need a key check for this.
+    # SecretStr, like the Gemini key: hidden when printed or logged.
+    # WHERE KEYS LIVE: backend/.env on your PC (never committed), and the
+    # host's secret settings on the live server (Hugging Face: Space ->
+    # Settings -> "Secrets"). Never in the frontend, never in NEXT_PUBLIC_.
+    virustotal_api_key: SecretStr = SecretStr("")
+    nvd_api_key: SecretStr = SecretStr("")
 
     # ---- Helper values (computed from the settings above) ----------------
     @property
@@ -110,9 +168,14 @@ class Settings(BaseSettings):
 
     @property
     def origins_list(self) -> list[str]:
-        """Turns "a,b" into ["a", "b"] for FastAPI's CORS setting.
-        Strips spaces and skips empty items."""
-        return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+        """ALLOWED_ORIGINS as a clean list for FastAPI's CORS setting."""
+        return parse_origins(self.allowed_origins, self.is_production)
+
+    @model_validator(mode="after")
+    def _check_origins(self) -> "Settings":
+        # Check ALLOWED_ORIGINS as soon as the settings load (server start).
+        parse_origins(self.allowed_origins, self.is_production)
+        return self
 
 
 @lru_cache

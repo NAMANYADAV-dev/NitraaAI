@@ -18,13 +18,17 @@ HOW TO RUN (from the /backend folder, later):
     then open  http://localhost:8000/health   and   http://localhost:8000/docs
 """
 
+import logging
+
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image
 
 from app.api.routes import analyze
 from app.core.client_ip import client_key
 from app.core.config import get_settings
+from app.core.errors import SafeErrorMiddleware, validation_error_handler
 from app.core.rate_limit import RateLimiter, RateLimitMiddleware
 
 settings = get_settings()
@@ -52,6 +56,20 @@ app = FastAPI(
 )
 
 # ---------------------------------------------------------------------------
+# 0. Clean errors  (core/errors.py)
+# ---------------------------------------------------------------------------
+# Added FIRST, so it sits innermost (under CORS): a crash becomes a calm JSON
+# 500 with an error id, and the log gets only the error's type and place in
+# our code - never its message, which could contain data from the upload.
+# A request in the wrong shape gets one plain sentence (no echo of the input).
+app.add_middleware(SafeErrorMiddleware)
+app.add_exception_handler(RequestValidationError, validation_error_handler)
+
+# exifread logs a line for every image without EXIF, and at debug level the
+# tags it reads (photo data). Only real problems from it are wanted.
+logging.getLogger("exifread").setLevel(logging.ERROR)
+
+# ---------------------------------------------------------------------------
 # 2. Rate limiting  (core/rate_limit.py)
 # ---------------------------------------------------------------------------
 # Counts requests per visitor and answers "429 Too Many Requests" when the
@@ -68,13 +86,17 @@ app.add_middleware(RateLimitMiddleware, limiter=limiter)
 # ---------------------------------------------------------------------------
 # The browser blocks a website from calling another website's API unless that
 # API says "this website is allowed". We allow ONLY the addresses listed in
-# ALLOWED_ORIGINS (.env): localhost while developing, your Vercel site later.
+# ALLOWED_ORIGINS (.env): localhost while developing, your Vercel site live.
+# The list is checked at start-up (core/config.py, parse_origins): no "*",
+# no wildcards, https only on the live server.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.origins_list,
-    allow_methods=["GET", "POST"],  # we never need PUT/DELETE here
-    allow_headers=["*"],            # includes our future X-AI-Key header
-    allow_credentials=False,        # no cookies are used, so keep it off
+    allow_methods=["GET", "POST"],    # we never need PUT/DELETE here
+    allow_headers=["Content-Type"],   # all our website sends (API keys stay on the server)
+    expose_headers=["Retry-After"],   # lets the website read "try again in N s"
+    allow_credentials=False,          # no cookies or logins, so keep it off
+    max_age=600,                      # browser may remember the answer 10 min
 )
 
 

@@ -9,7 +9,10 @@
 #
 # BUILD AND RUN (from the /backend folder):
 #   docker build -t netraai-backend .
-#   docker run --rm -p 8000:7860 -e ALLOWED_ORIGINS=http://localhost:3000 netraai-backend
+#   docker run --rm -p 8000:7860 -e APP_ENV=development -e ALLOWED_ORIGINS=http://localhost:3000 netraai-backend
+#   (On Hugging Face: set ALLOWED_ORIGINS=https://your-app.vercel.app in the
+#   Space's settings. The image runs as production, which refuses http://
+#   and localhost origins and stops with a clear message if it is wrong.)
 #   then open http://localhost:8000/health
 # =====================================================================
 
@@ -70,4 +73,8 @@ EXPOSE 7860
 #   --no-proxy-headers: uvicorn's own proxy handling with "*" trusts the FIRST
 #   X-Forwarded-For entry, which the visitor can write themselves (fake IPs
 #   would dodge the rate limit). app/core/client_ip.py reads it safely instead.
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --no-proxy-headers"]
+#   --no-access-log: no log line per request (it would store every visitor's
+#   IP address in the host's logs). Errors are still logged, without
+#   private data (app/core/errors.py).
+#   --no-server-header: do not announce "uvicorn" in every reply.
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --no-proxy-headers --no-access-log --no-server-header"]

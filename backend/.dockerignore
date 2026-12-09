@@ -12,6 +12,7 @@ __pycache__/
 # Secrets: NEVER bake the .env file into an image. Set the values on the
 # host instead (Hugging Face "Secrets", Render "Environment", ...).
 .env
+.env.*
 
 # Tests are not needed to run the server
 tests/

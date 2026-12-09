@@ -331,3 +331,27 @@ def test_too_big_file_is_rejected(client, monkeypatch):
     monkeypatch.setattr(file_validation, "get_settings", lambda: one_mb_limit)
     response = post_file(client, "huge.png", b"\x00" * (2 * 1024 * 1024))
     assert response.status_code == 413
+
+
+# ------------------------------------------------ CORS details (fix #4) --
+def test_cors_preflight_details(client):
+    response = client.options("/api/analyze", headers={
+        "Origin": "http://localhost:3000",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type",
+    })
+    assert response.status_code == 200
+    assert response.headers["access-control-max-age"] == "600"
+    assert "PUT" not in response.headers["access-control-allow-methods"]
+    assert "access-control-allow-credentials" not in response.headers
+
+
+def test_cors_refuses_other_headers_and_evil_sites(client):
+    sneaky = client.options("/api/analyze", headers={
+        "Origin": "http://localhost:3000",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "x-something-else",
+    })
+    assert sneaky.status_code == 400
+    evil = client.post("/api/analyze", files={"file": ("x.png", b"no", "image/png")}, headers={"Origin": "https://evil.vercel.app"})
+    assert "access-control-allow-origin" not in evil.headers           # the browser hides the reply
