@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.main import app
-from app.services.location import nominatim
+from app.services.location import nominatim, ocr
 
 
 @pytest.fixture(autouse=True)  # autouse = runs before EVERY test automatically
@@ -36,6 +36,15 @@ def no_internet_address_lookup(monkeypatch):
     monkeypatch.setattr(nominatim, "_transport", httpx.MockTransport(lambda _request: httpx.Response(503)))
     yield
     nominatim.clear_cache()
+
+
+@pytest.fixture(autouse=True)
+def no_real_ocr(monkeypatch):
+    """Every upload now runs OCR. If Tesseract is installed on this PC, each
+    API test would spend seconds reading text, and results would depend on
+    the PC. So by default OCR acts "not installed"; tests in test_ocr.py
+    plug in a fake Tesseract, or the real one on purpose."""
+    monkeypatch.setattr(ocr, "_find_tesseract", lambda: None)
 
 
 @pytest.fixture

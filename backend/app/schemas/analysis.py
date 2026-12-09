@@ -35,6 +35,7 @@ from app.services.forensics.jpeg_quality import JpegQualityResult
 from app.services.forensics.luminance_gradient import LuminanceGradientResult
 from app.services.forensics.pca import PcaResult
 from app.services.location.exif_gps import GpsResult
+from app.services.location.ocr import OcrResult
 from app.services.forensics.metadata import MetadataResult
 from app.services.forensics.noise import NoiseResult
 from app.services.forensics.strings import StringsResult
@@ -124,6 +125,8 @@ class AnalysisResult(BaseModel):
 
     # Phase 5: GPS from EXIF (map position, clock check) and its address.
     gps: GpsResult | None = None
+    # Phase 5 - text read from the photo (signs, boards); a clue to the place.
+    ocr: OcrResult | None = None
 
     # Overall risk: 0 = nothing suspicious ... 100 = very dangerous.
     # `ge`/`le` make Pydantic reject numbers outside 0-100.

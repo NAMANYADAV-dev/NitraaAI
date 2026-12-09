@@ -11,6 +11,8 @@
  *                "revealed"), right of the line = the original. Drag the
  *                slider to wipe between them and see exactly which part of
  *                the photo lights up.
+ *   Optional boxes: outlined areas on the photo (the Text tab draws one
+ *   around each line of text it read; the chosen one is highlighted).
  *
  * WHY "use client": the slider position is state that changes as you drag.
  *
@@ -31,15 +33,28 @@ export interface StageMarker {
   y: number;
 }
 
+export interface StageBox {
+  key: string;
+  /** Left, top, width, height as fractions (0-1) of the image. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Highlighted (the line chosen in the panel). */
+  active?: boolean;
+}
+
 interface ImageStageProps {
   src: string;
   alt: string;
   markers: StageMarker[];
   /** Optional second image to compare with, plus the words for both sides. */
   compare?: { src: string; label: string; alt: string };
+  /** Outlined areas, e.g. lines of text. Decoration: the panel lists them. */
+  boxes?: StageBox[];
 }
 
-export default function ImageStage({ src, alt, markers, compare }: ImageStageProps) {
+export default function ImageStage({ src, alt, markers, compare, boxes = [] }: ImageStageProps) {
   // How far (in %) from the left the dividing line is.
   const [split, setSplit] = useState(50);
 
@@ -72,6 +87,25 @@ export default function ImageStage({ src, alt, markers, compare }: ImageStagePro
                 />
               </>
             )}
+
+            {boxes.map((box) => (
+              <span
+                key={box.key}
+                aria-hidden
+                className={[
+                  "pointer-events-none absolute rounded-[3px] transition-colors",
+                  box.active
+                    ? "z-10 border-2 border-tag bg-tag/20 shadow-[0_0_0_2px_rgb(14_22_48/0.55)]"
+                    : "border-2 border-iris/90 shadow-[0_0_0_1px_rgb(255_255_255/0.7)]",
+                ].join(" ")}
+                style={{
+                  left: `${box.x * 100}%`,
+                  top: `${box.y * 100}%`,
+                  width: `${box.w * 100}%`,
+                  height: `${box.h * 100}%`,
+                }}
+              />
+            ))}
 
             {markers.map((marker) => (
               <span

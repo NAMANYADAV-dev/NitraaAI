@@ -130,6 +130,18 @@ class Settings(BaseSettings):
     # Nominatim's rules require a name that identifies the app.
     nominatim_user_agent: str = "NetraAI/0.1 (image forensics; address lookup for photo GPS)"
 
+    # ---- Text in the photo: OCR (Phase 5, location/ocr.py) ---------------
+    # Tesseract reads signs and boards on OUR server (nothing is sent out).
+    ocr_enabled: bool = True
+    # Path to the tesseract program. Empty = find it on PATH, or in
+    # C:\Program Files\Tesseract-OCR on Windows.
+    tesseract_cmd: str = ""
+    # Tesseract language codes joined by "+". Only installed ones are used.
+    # eng = English, hin = Hindi, pan = Punjabi (Gurmukhi).
+    ocr_languages: str = "eng+hin+pan"
+    # Longest time one OCR may take, in seconds.
+    ocr_timeout_s: float = 20.0
+
     # ---- Place detection with Gemini (Phase 5) ---------------------------
     # Google's AI reads the photo and OCR clues and guesses the place. ONLY on
     # the user's click; the image goes with its metadata removed. Empty key =

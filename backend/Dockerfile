@@ -32,10 +32,18 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # System tools the backend needs:
 #   libmagic1               - used by python-magic to detect the REAL file type
 #   libimage-exiftool-perl  - the exiftool program, for full metadata (Phase 2)
+#   tesseract-ocr (+ -eng, -hin, -pan) - reads text in photos in English,
+#                             Hindi and Punjabi (Phase 5, app/services/location/ocr.py)
 # `--no-install-recommends` and deleting the apt lists keep the image small.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libmagic1 libimage-exiftool-perl \
+       tesseract-ocr tesseract-ocr-eng tesseract-ocr-hin tesseract-ocr-pan \
     && rm -rf /var/lib/apt/lists/*
+
+# Stop the build if a text language is missing (OCR would quietly lose it).
+RUN tesseract --version | head -1 \
+    && langs="$(tesseract --list-langs 2>&1)" \
+    && for l in eng hin pan; do echo "$langs" | grep -qx "$l" || { echo "tesseract language $l missing"; exit 1; }; done
 
 # Safety check: exiftool reads untrusted uploads, and old versions had
 # serious holes (12.23 and older: a crafted image could run code,

@@ -134,7 +134,7 @@ Reads text inside the image with **Tesseract on our own server** (local, free, n
 | Background jobs | FastAPI BackgroundTasks first; **Celery/RQ + Redis** later | Slow checks (AI detection, reverse search) run without blocking the request. |
 | Rate limiting | slowapi | Per-IP limits on all routes. |
 | Backend tests | pytest + httpx test client | |
-| OCR | **Tesseract** (local, on the backend, via `pytesseract`) | Text in images (eng, hin, pan, ...). Free, private. Needs the Tesseract program installed (Docker image: apt; Windows: the Tesseract installer). |
+| OCR | **Tesseract** (local, on the backend, started directly with `subprocess`, no pytesseract) | Text in images (eng, hin, pan, ...). Free, private. The image goes in through a pipe as a clean grey PNG (never the uploaded file, never written to disk). Needs the Tesseract program installed (Docker image: apt with the hin and pan packs; Windows: the UB Mannheim installer). |
 | Landmark / place detection | **Gemini API** (free key from Google AI Studio), on the user's click only | Reads the image and OCR clues, returns a place guess as JSON. Free tier has rate limits and Google may use free-tier content to improve its products. |
 | Place info and related photos | Wikipedia REST API, Wikidata, Wikimedia Commons API | Free, no key. |
 | Reverse geocoding | OpenStreetMap Nominatim | GPS → address, free (1 request/second limit). |
@@ -247,7 +247,7 @@ Main API endpoints (all return `Finding` lists plus tool-specific data):
 | **3. Advanced forensics** | Noise, copy-move, luminance gradient, PCA, JPEG ghosts, thumbnail mismatch, histograms, GPS map. |
 | **4. Security intelligence** | Magic-byte check, trailing data/polyglots, stego (LSB/chi-square/RS), payload scan, pHash, VirusTotal lookup. |
 | **5. AI and authenticity** | AI-image detector (ONNX), C2PA, AI-tool metadata signatures. |
-| **5b. Location intelligence** | GPS map + reverse geocoding (done), local Tesseract OCR, Gemini place detection on click, Wikipedia info + related photos, EXIF-vs-content location cross-check, one-click reverse image search. |
+| **5b. Location intelligence** | GPS map + reverse geocoding (done), local Tesseract OCR (backend done), Gemini place detection on click, Wikipedia info + related photos, EXIF-vs-content location cross-check, one-click reverse image search. |
 | **5c. Device intelligence** | Phone model detection, launch date and age, software support status (endoflife.date), CVE lookup (NVD + CISA KEV + vendor bulletins), photo-date vs launch-date cross-check. |
 | **5d. Bring-your-own-key settings** | Settings panel (OpenAI / Anthropic / Gemini / VirusTotal keys), per-request key header, key test button, AI summary and place-guess features, prompt-injection safe prompts. |
 | **6. Reports and accounts** | Risk score engine, PDF case report, login, saved case history, deploy (Vercel). |

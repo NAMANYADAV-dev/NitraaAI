@@ -24,6 +24,14 @@ function quietSummary(id: TabId, r: AnalysisResult): string {
       const clocks = gps.clocks_agree === false ? " · clocks disagree" : "";
       return `${where ? `Near ${where}` : "GPS position found"}${clocks}`;
     }
+    case "text": {
+      const ocr = r.ocr;
+      if (!ocr || ocr.status === "unavailable" || ocr.status === "disabled") return "Text reading not available";
+      if (ocr.status === "failed") return "Text could not be read";
+      if (ocr.status === "no_text") return "No readable text";
+      const n = ocr.lines.length;
+      return `${n} line${n === 1 ? "" : "s"} of text${ocr.scripts.length ? ` (${ocr.scripts.join(", ")})` : ""}`;
+    }
     case "metadata":
       return r.metadata?.has_exif ? `${Object.keys(r.metadata.tags).length} metadata tags` : "No camera metadata";
     case "thumbnail":

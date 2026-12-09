@@ -14,6 +14,8 @@
  *   Image area per tab:
  *     Overview       original + every marker
  *     Location       original only (the place, address and on-click map are in its panel)
+ *     Text           original + a box around each line of text read (the
+ *                    line pointed at or clicked in the panel is highlighted)
  *     Thumbnail      Original <-> stored Preview slider (same shape only)
  *     ELA            Original <-> ELA slider + ELA markers
  *     Noise          Original <-> Noise map slider + smooth-area markers
@@ -49,6 +51,7 @@ import NoisePanel from "@/components/tools/NoisePanel";
 import OverviewPanel from "@/components/tools/OverviewPanel";
 import PcaPanel from "@/components/tools/PcaPanel";
 import StringsPanel from "@/components/tools/StringsPanel";
+import TextPanel from "@/components/tools/TextPanel";
 import ThumbnailPanel from "@/components/tools/ThumbnailPanel";
 import { formatBytes } from "@/lib/format";
 import { getMarker, getOtherCopy } from "@/lib/markers";
@@ -57,7 +60,7 @@ import { SEVERITY, worstSeverity } from "@/lib/severity";
 import { VERDICT } from "@/lib/verdict";
 import type { AnalysisResult } from "@/types/api";
 
-import ImageStage, { type StageMarker } from "./ImageStage";
+import ImageStage, { type StageBox, type StageMarker } from "./ImageStage";
 
 interface ResultsViewProps {
   result: AnalysisResult;
@@ -72,6 +75,9 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
   // slider stay in step. Opens on 2: edits show best there.
   const [pcaChoice, setPcaChoice] = useState(2);
   const pcaComponent = result.pca?.components.find((c) => c.number === pcaChoice) ?? result.pca?.components[1];
+  // Text tab: the line clicked (kept) and the line pointed at (for now).
+  const [textPinned, setTextPinned] = useState<number | null>(null);
+  const [textPointed, setTextPointed] = useState<number | null>(null);
   const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
   const activeTab = TABS.find((tab) => tab.id === active) ?? TABS[0];
   const verdict = VERDICT[result.verdict];
@@ -105,6 +111,20 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
       point ? [{ number: index + 1, ...point }] : [],
     );
   });
+
+  // Boxes around the lines of text, on the Text tab only.
+  const highlighted = textPointed ?? textPinned;
+  const boxes: StageBox[] =
+    active === "text" && result.ocr?.status === "found"
+      ? result.ocr.lines.map((line, index) => ({
+          key: `ocr-${index}`,
+          x: line.box[0],
+          y: line.box[1],
+          w: line.box[2],
+          h: line.box[3],
+          active: highlighted === index,
+        }))
+      : [];
 
   // Second image for the compare slider, when the tab has one.
   const thumb = result.thumbnail;
@@ -159,6 +179,7 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
     overview: <OverviewPanel result={result} onOpen={(id) => select(id)} />,
     metadata: result.metadata ? <MetadataPanel metadata={result.metadata} /> : null,
     location: <LocationPanel result={result} />,
+    text: <TextPanel result={result} pinned={textPinned} onPin={setTextPinned} onPoint={setTextPointed} />,
     thumbnail: <ThumbnailPanel result={result} previewUrl={previewUrl} />,
     ela: <ElaPanel result={result} />,
     noise: <NoisePanel result={result} />,
@@ -259,6 +280,7 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
             alt="The image you uploaded"
             markers={markers}
             compare={compare}
+            boxes={boxes}
           />
           {panel}
         </div>

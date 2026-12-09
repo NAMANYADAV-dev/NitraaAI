@@ -13,6 +13,7 @@ export type TabId =
   | "overview"
   | "metadata"
   | "location"
+  | "text"
   | "thumbnail"
   | "ela"
   | "noise"
@@ -43,6 +44,15 @@ export const TABS: TabInfo[] = [
     label: "Location",
     tool: "gps",
     notApplicable: (r) => (r.gps?.has_gps_block ? null : "This photo carries no GPS location."),
+  },
+  {
+    id: "text",
+    label: "Text",
+    tool: "ocr",
+    notApplicable: (r) =>
+      !r.ocr || r.ocr.status === "unavailable" || r.ocr.status === "disabled"
+        ? (r.ocr?.message ?? "Text reading is not available on this server.")
+        : null,
   },
   {
     id: "thumbnail",

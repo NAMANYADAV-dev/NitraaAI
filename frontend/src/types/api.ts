@@ -453,6 +453,41 @@ export interface GpsResult {
   findings: Finding[];
 }
 
+/** One line of text read from the photo. */
+export interface OcrLine {
+  text: string;
+  /** How sure the reader is, 0-100 (average of its words). */
+  confidence: number;
+  /** [x, y, width, height] as fractions (0-1) of the picture. */
+  box: [number, number, number, number];
+  /** Main writing system, e.g. "Latin", "Gurmukhi", "Devanagari". */
+  script: string | null;
+}
+
+/** Phase 5 OCR <-> backend/app/services/location/ocr.py. Text is untrusted. */
+export interface OcrResult {
+  status: "found" | "no_text" | "unavailable" | "disabled" | "failed";
+  /** Why there is no text (not installed, too slow ...). */
+  message: string | null;
+  /** e.g. "Tesseract 5.5.0". */
+  engine: string | null;
+  /** Tesseract language codes used, e.g. ["eng", "hin", "pan"]. */
+  languages: string[];
+  /** Wanted but not installed on the server. */
+  missing_languages: string[];
+  analysed_width: number | null;
+  analysed_height: number | null;
+  /** All lines, one per row. */
+  text: string;
+  lines: OcrLine[];
+  /** Writing systems found, most letters first. */
+  scripts: string[];
+  word_count: number;
+  /** More text than the server keeps. */
+  truncated: boolean;
+  findings: Finding[];
+}
+
 /** Phase 3 thumbnail tool <-> backend/app/services/forensics/thumbnail.py. */
 export interface ThumbnailResult {
   /** Did the file carry an EXIF preview at all? */
@@ -515,6 +550,7 @@ export interface AnalysisResult {
   luminance_gradient: LuminanceGradientResult | null;
   pca: PcaResult | null;
   gps: GpsResult | null;
+  ocr: OcrResult | null;
   /** 0 = nothing suspicious ... 100 = very dangerous. */
   risk_score: number;
   verdict: Verdict;

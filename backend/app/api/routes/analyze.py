@@ -18,7 +18,8 @@ TOOLS CONNECTED SO FAR:
              histogram (comb of a brightness/contrast edit, clipping),
              luminance gradient (a view of light direction; no verdict),
              PCA (colour components; a view, no verdict),
-             GPS from EXIF (map position, clock check) + its address
+             GPS from EXIF (map position, clock check) + its address,
+             OCR (text in the photo, read on our own server)
     Each new tool is called in step 3 below: it adds its Findings to the
     shared list and stores its full result in its own field.
     Step 4 hands ALL findings to the scoring engine (services/scoring.py),
@@ -45,6 +46,7 @@ from app.services.forensics.luminance_gradient import analyze_luminance_gradient
 from app.services.forensics.pca import analyze_pca
 from app.services.location.exif_gps import analyze_gps
 from app.services.location.nominatim import lookup_address
+from app.services.location.ocr import analyze_ocr
 from app.services.forensics.metadata import analyze_metadata
 from app.services.forensics.noise import analyze_noise
 from app.services.forensics.strings import analyze_strings
@@ -172,6 +174,14 @@ async def _run_tools(data: bytes, file_info: FileInfo) -> AnalysisResult:
         deadline.check()
         result.gps.address = await lookup_address(result.gps.latitude, result.gps.longitude)
     result.findings.extend(result.gps.findings)
+
+    # Phase 5 - OCR: the text in the photo (shop signs, road signs, boards)
+    # in English, Hindi and Punjabi, read by Tesseract on THIS server
+    # (nothing is sent out). A clue to the place, for the Location tab and
+    # later the AI place guess. INFO only, not an editing tool in scoring.
+    # Never raises: not installed / too slow just becomes its status.
+    result.ocr = await run(analyze_ocr, data)
+    result.findings.extend(result.ocr.findings)
 
     # Step 4: one overall answer from all findings together. Runs last, so
     # every tool's findings are in. Cheap (no image work), so no thread.
