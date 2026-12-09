@@ -29,6 +29,7 @@ from app.services.forensics.copy_move import CopyMoveResult
 from app.services.forensics.digest import DigestResult
 from app.services.forensics.ela import ElaResult
 from app.services.forensics.hidden_pixels import HiddenPixelsResult
+from app.services.forensics.histogram import HistogramResult
 from app.services.forensics.jpeg_ghost import JpegGhostResult
 from app.services.forensics.jpeg_quality import JpegQualityResult
 from app.services.forensics.metadata import MetadataResult
@@ -108,6 +109,9 @@ class AnalysisResult(BaseModel):
 
     # Phase 3: was some area saved at a different JPEG quality before?
     jpeg_ghost: JpegGhostResult | None = None
+
+    # Phase 3: the histograms, and was brightness/contrast stretched afterwards?
+    histogram: HistogramResult | None = None
 
     # Overall risk: 0 = nothing suspicious ... 100 = very dangerous.
     # `ge`/`le` make Pydantic reject numbers outside 0-100.

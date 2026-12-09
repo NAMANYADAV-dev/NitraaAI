@@ -18,6 +18,7 @@ export type TabId =
   | "copymove"
   | "jpeg"
   | "ghosts"
+  | "histogram"
   | "strings"
   | "hidden"
   | "hashes";
@@ -78,6 +79,12 @@ export const TABS: TabInfo[] = [
         : r.jpeg_quality?.is_jpeg
           ? "The image is too small or could not be read for the JPEG ghost check."
           : `This is a ${r.file.format ?? "non-JPEG"} file, so it carries no JPEG saving history to read.`,
+  },
+  {
+    id: "histogram",
+    label: "Histogram",
+    tool: "histogram",
+    notApplicable: (r) => (r.histogram?.applicable ? null : "The image is too small or could not be read for the histogram."),
   },
   { id: "strings", label: "Strings", tool: "strings" },
   // Never "not applicable": its tab always gives a clear answer for the

@@ -48,6 +48,16 @@ function quietSummary(id: TabId, r: AnalysisResult): string {
           : r.jpeg_ghost.earlier_quality !== null
             ? `Saved before at about quality ${r.jpeg_ghost.earlier_quality}`
             : "One JPEG history";
+    case "histogram":
+      return !r.histogram?.applicable
+        ? "Not checked"
+        : r.histogram.photo_like === false
+          ? "Not a photo"
+          : r.histogram.combed
+            ? "Comb of a brightness edit"
+            : r.histogram.comb_visible
+              ? "Smooth"
+              : "JPEG hides the comb";
     case "jpeg":
       return r.jpeg_quality?.estimated_quality ? `Quality ${r.jpeg_quality.estimated_quality}` : "Not a JPEG";
     case "strings":

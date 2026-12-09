@@ -319,6 +319,42 @@ export interface JpegGhostResult {
   findings: Finding[];
 }
 
+/** How combed one colour's histogram is (histogram.py). */
+export interface ChannelComb {
+  channel: "red" | "green" | "blue";
+  /** Brightness values with enough pixels to judge. */
+  judged_values: number;
+  /** Values far below their two neighbours. */
+  gaps: number[];
+  /** Values far above their two neighbours. */
+  spikes: number[];
+  /** (gaps + spikes) / judged_values. */
+  comb_share: number;
+}
+
+/** Phase 3 histogram tool <-> backend/app/services/forensics/histogram.py. */
+export interface HistogramResult {
+  applicable: boolean;
+  pixels_read: number;
+  /** Big photo: every n-th pixel was read (exact values, no averaging). */
+  sampled: boolean;
+  /** 256 pixel counts each, brightness 0-255. Empty when not applicable. */
+  red: number[];
+  green: number[];
+  blue: number[];
+  luminance: number[];
+  /** false = drawing / screenshot: the comb is not judged. */
+  photo_like: boolean | null;
+  channels: ChannelComb[];
+  combed: boolean;
+  /** false for JPEGs: their saving hides the comb. */
+  comb_visible: boolean | null;
+  /** Share of pixels with brightness 0-1 / 254-255. */
+  shadows_clipped: number | null;
+  highlights_clipped: number | null;
+  findings: Finding[];
+}
+
 /** Phase 3 thumbnail tool <-> backend/app/services/forensics/thumbnail.py. */
 export interface ThumbnailResult {
   /** Did the file carry an EXIF preview at all? */
@@ -377,6 +413,7 @@ export interface AnalysisResult {
   noise: NoiseResult | null;
   copy_move: CopyMoveResult | null;
   jpeg_ghost: JpegGhostResult | null;
+  histogram: HistogramResult | null;
   /** 0 = nothing suspicious ... 100 = very dangerous. */
   risk_score: number;
   verdict: Verdict;

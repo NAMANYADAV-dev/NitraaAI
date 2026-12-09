@@ -14,7 +14,8 @@ TOOLS CONNECTED SO FAR:
     Phase 3: thumbnail (does the EXIF preview match the picture?),
              noise (areas with unusually little sensor grain),
              copy-move (a part of the photo pasted elsewhere in it),
-             JPEG ghosts (areas saved at a different quality before)
+             JPEG ghosts (areas saved at a different quality before),
+             histogram (comb of a brightness/contrast edit, clipping)
     Each new tool is called in step 3 below: it adds its Findings to the
     shared list and stores its full result in its own field.
     Step 4 hands ALL findings to the scoring engine (services/scoring.py),
@@ -33,6 +34,7 @@ from app.services.forensics.copy_move import analyze_copy_move
 from app.services.forensics.digest import analyze_digest
 from app.services.forensics.ela import analyze_ela
 from app.services.forensics.hidden_pixels import analyze_hidden_pixels
+from app.services.forensics.histogram import analyze_histogram
 from app.services.forensics.jpeg_ghost import analyze_jpeg_ghost
 from app.services.forensics.jpeg_quality import analyze_jpeg_quality
 from app.services.forensics.metadata import analyze_metadata
@@ -118,6 +120,12 @@ async def analyze_image(
     # JPEGs only; other formats return quietly with no findings.
     result.jpeg_ghost = await run_in_threadpool(analyze_jpeg_ghost, data)
     result.findings.extend(result.jpeg_ghost.findings)
+
+    # Phase 3 - histogram: the brightness counts for the chart, and the
+    # "comb" a brightness/contrast edit leaves (lossless files only: JPEG
+    # saving hides it, and the tool says so).
+    result.histogram = await run_in_threadpool(analyze_histogram, data)
+    result.findings.extend(result.histogram.findings)
 
     # Step 4: one overall answer from all findings together. Runs last, so
     # every tool's findings are in. Cheap (no image work), so no thread.
