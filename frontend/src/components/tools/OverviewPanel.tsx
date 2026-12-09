@@ -58,6 +58,8 @@ function quietSummary(id: TabId, r: AnalysisResult): string {
             : r.histogram.comb_visible
               ? "Smooth"
               : "JPEG hides the comb";
+    case "gradient":
+      return r.luminance_gradient?.applicable ? "Light direction view (look, no verdict)" : "Not checked";
     case "jpeg":
       return r.jpeg_quality?.estimated_quality ? `Quality ${r.jpeg_quality.estimated_quality}` : "Not a JPEG";
     case "strings":

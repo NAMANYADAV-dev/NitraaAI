@@ -19,6 +19,7 @@ export type TabId =
   | "jpeg"
   | "ghosts"
   | "histogram"
+  | "gradient"
   | "strings"
   | "hidden"
   | "hashes";
@@ -85,6 +86,13 @@ export const TABS: TabInfo[] = [
     label: "Histogram",
     tool: "histogram",
     notApplicable: (r) => (r.histogram?.applicable ? null : "The image is too small or could not be read for the histogram."),
+  },
+  {
+    id: "gradient",
+    label: "Gradient",
+    tool: "gradient",
+    notApplicable: (r) =>
+      r.luminance_gradient?.applicable ? null : "The image is too small or could not be read for the light direction view.",
   },
   { id: "strings", label: "Strings", tool: "strings" },
   // Never "not applicable": its tab always gives a clear answer for the

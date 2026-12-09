@@ -15,7 +15,8 @@ TOOLS CONNECTED SO FAR:
              noise (areas with unusually little sensor grain),
              copy-move (a part of the photo pasted elsewhere in it),
              JPEG ghosts (areas saved at a different quality before),
-             histogram (comb of a brightness/contrast edit, clipping)
+             histogram (comb of a brightness/contrast edit, clipping),
+             luminance gradient (a view of light direction; no verdict)
     Each new tool is called in step 3 below: it adds its Findings to the
     shared list and stores its full result in its own field.
     Step 4 hands ALL findings to the scoring engine (services/scoring.py),
@@ -37,6 +38,7 @@ from app.services.forensics.hidden_pixels import analyze_hidden_pixels
 from app.services.forensics.histogram import analyze_histogram
 from app.services.forensics.jpeg_ghost import analyze_jpeg_ghost
 from app.services.forensics.jpeg_quality import analyze_jpeg_quality
+from app.services.forensics.luminance_gradient import analyze_luminance_gradient
 from app.services.forensics.metadata import analyze_metadata
 from app.services.forensics.noise import analyze_noise
 from app.services.forensics.strings import analyze_strings
@@ -126,6 +128,12 @@ async def analyze_image(
     # saving hides it, and the tool says so).
     result.histogram = await run_in_threadpool(analyze_histogram, data)
     result.findings.extend(result.histogram.findings)
+
+    # Phase 3 - luminance gradient: a picture of which way the light falls,
+    # for the user to look at. A view only: its note is INFO and it is NOT
+    # an editing tool in scoring, so it never changes the verdict.
+    result.luminance_gradient = await run_in_threadpool(analyze_luminance_gradient, data)
+    result.findings.extend(result.luminance_gradient.findings)
 
     # Step 4: one overall answer from all findings together. Runs last, so
     # every tool's findings are in. Cheap (no image work), so no thread.

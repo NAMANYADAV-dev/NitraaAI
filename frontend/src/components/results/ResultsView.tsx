@@ -19,6 +19,7 @@
  *     Copy-move      Original <-> Copies slider + one tag on EACH copy
  *     JPEG ghosts    Original <-> Ghost map slider + area markers
  *     Histogram      original only (the evidence is the chart in its panel)
+ *     Gradient       Original <-> Gradient slider (light direction view)
  *     Hidden pixels  Original <-> Revealed slider (when something is hidden)
  *     other tabs     original + that tool's markers
  *
@@ -34,6 +35,7 @@ import FindingsList from "@/components/report/FindingsList";
 import CopyMovePanel from "@/components/tools/CopyMovePanel";
 import ElaPanel from "@/components/tools/ElaPanel";
 import JpegGhostPanel from "@/components/tools/JpegGhostPanel";
+import GradientPanel from "@/components/tools/GradientPanel";
 import HistogramPanel from "@/components/tools/HistogramPanel";
 import HashesPanel from "@/components/tools/HashesPanel";
 import HiddenPixelsPanel from "@/components/tools/HiddenPixelsPanel";
@@ -114,6 +116,13 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
             alt: `Ghost map at quality ${result.jpeg_ghost.map_quality}: dark parts were saved at about that quality before`,
           }
         : null,
+    gradient: result.luminance_gradient?.image
+      ? {
+          src: result.luminance_gradient.image,
+          label: "Gradient",
+          alt: "Light direction view: colour shows which way brightness rises, brightness how strongly",
+        }
+      : null,
     // Only when both have the same shape, so the wipe lines up.
     thumbnail:
       thumb?.image && thumb.aspect_matches && !thumb.letterboxed
@@ -140,6 +149,7 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
     jpeg: <JpegPanel result={result} />,
     ghosts: <JpegGhostPanel result={result} />,
     histogram: <HistogramPanel result={result} />,
+    gradient: <GradientPanel result={result} />,
     strings: <StringsPanel result={result} />,
     hidden: <HiddenPixelsPanel result={result} />,
     hashes: <HashesPanel result={result} />,

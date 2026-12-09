@@ -355,6 +355,22 @@ export interface HistogramResult {
   findings: Finding[];
 }
 
+/** Phase 3 luminance gradient view <-> backend/app/services/forensics/luminance_gradient.py.
+ *  A view only: its one note is INFO and never changes the verdict. */
+export interface LuminanceGradientResult {
+  applicable: boolean;
+  analysed_width: number | null;
+  analysed_height: number | null;
+  downscaled: boolean;
+  /** Slope that shows as full brightness (0-255 per pixel). Under 1 = almost flat. */
+  full_strength: number | null;
+  /** The gradient picture, "data:image/png;base64,...". Colour = direction
+   *  brightness rises (red = right, hue 0.25 = up, cyan = left, 0.75 = down),
+   *  brightness = how steep. */
+  image: string | null;
+  findings: Finding[];
+}
+
 /** Phase 3 thumbnail tool <-> backend/app/services/forensics/thumbnail.py. */
 export interface ThumbnailResult {
   /** Did the file carry an EXIF preview at all? */
@@ -414,6 +430,7 @@ export interface AnalysisResult {
   copy_move: CopyMoveResult | null;
   jpeg_ghost: JpegGhostResult | null;
   histogram: HistogramResult | null;
+  luminance_gradient: LuminanceGradientResult | null;
   /** 0 = nothing suspicious ... 100 = very dangerous. */
   risk_score: number;
   verdict: Verdict;
