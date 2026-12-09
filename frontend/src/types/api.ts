@@ -288,6 +288,37 @@ export interface CopyMoveResult {
   findings: Finding[];
 }
 
+/** An area whose JPEG history differs from the rest. x, y = its centre, 0 to 1. */
+export interface GhostArea {
+  x: number;
+  y: number;
+  area_share: number;
+  /** Quality of the ghost this area HAS (pasted from another JPEG), or
+   *  `null` when it is the area that LACKS the photo's earlier ghost. */
+  ghost_quality: number | null;
+}
+
+/** Phase 3 JPEG ghost tool <-> backend/app/services/forensics/jpeg_ghost.py. */
+export interface JpegGhostResult {
+  /** false for non-JPEG, tiny or unreadable files. */
+  applicable: boolean;
+  /** Quality of the last save (from the compression tables). */
+  last_quality: number | null;
+  qualities_tested: number[];
+  /** Very big photo: only a centre crop was checked. */
+  cropped: boolean;
+  /** The whole photo was saved before at about this quality, or `null`. */
+  earlier_quality: number | null;
+  /** Share of detailed squares carrying that earlier ghost. */
+  ghost_share: number | null;
+  areas: GhostArea[];
+  /** Ghost map, "data:image/png;base64,..." (dark = carries the ghost). */
+  image: string | null;
+  /** The quality the ghost map was made at. */
+  map_quality: number | null;
+  findings: Finding[];
+}
+
 /** Phase 3 thumbnail tool <-> backend/app/services/forensics/thumbnail.py. */
 export interface ThumbnailResult {
   /** Did the file carry an EXIF preview at all? */
@@ -345,6 +376,7 @@ export interface AnalysisResult {
   thumbnail: ThumbnailResult | null;
   noise: NoiseResult | null;
   copy_move: CopyMoveResult | null;
+  jpeg_ghost: JpegGhostResult | null;
   /** 0 = nothing suspicious ... 100 = very dangerous. */
   risk_score: number;
   verdict: Verdict;

@@ -13,7 +13,8 @@ TOOLS CONNECTED SO FAR:
              hidden pixels (content under transparent pixels)
     Phase 3: thumbnail (does the EXIF preview match the picture?),
              noise (areas with unusually little sensor grain),
-             copy-move (a part of the photo pasted elsewhere in it)
+             copy-move (a part of the photo pasted elsewhere in it),
+             JPEG ghosts (areas saved at a different quality before)
     Each new tool is called in step 3 below: it adds its Findings to the
     shared list and stores its full result in its own field.
     Step 4 hands ALL findings to the scoring engine (services/scoring.py),
@@ -32,6 +33,7 @@ from app.services.forensics.copy_move import analyze_copy_move
 from app.services.forensics.digest import analyze_digest
 from app.services.forensics.ela import analyze_ela
 from app.services.forensics.hidden_pixels import analyze_hidden_pixels
+from app.services.forensics.jpeg_ghost import analyze_jpeg_ghost
 from app.services.forensics.jpeg_quality import analyze_jpeg_quality
 from app.services.forensics.metadata import analyze_metadata
 from app.services.forensics.noise import analyze_noise
@@ -110,6 +112,12 @@ async def analyze_image(
     # thread like the others and the server stays free for other uploads.
     result.copy_move = await run_in_threadpool(analyze_copy_move, data)
     result.findings.extend(result.copy_move.findings)
+
+    # Phase 3 - JPEG ghosts: re-saves the photo at many qualities to see
+    # whether some area was saved at a different quality before the rest.
+    # JPEGs only; other formats return quietly with no findings.
+    result.jpeg_ghost = await run_in_threadpool(analyze_jpeg_ghost, data)
+    result.findings.extend(result.jpeg_ghost.findings)
 
     # Step 4: one overall answer from all findings together. Runs last, so
     # every tool's findings are in. Cheap (no image work), so no thread.

@@ -17,6 +17,7 @@
  *     ELA            Original <-> ELA slider + ELA markers
  *     Noise          Original <-> Noise map slider + smooth-area markers
  *     Copy-move      Original <-> Copies slider + one tag on EACH copy
+ *     JPEG ghosts    Original <-> Ghost map slider + area markers
  *     Hidden pixels  Original <-> Revealed slider (when something is hidden)
  *     other tabs     original + that tool's markers
  *
@@ -31,6 +32,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import FindingsList from "@/components/report/FindingsList";
 import CopyMovePanel from "@/components/tools/CopyMovePanel";
 import ElaPanel from "@/components/tools/ElaPanel";
+import JpegGhostPanel from "@/components/tools/JpegGhostPanel";
 import HashesPanel from "@/components/tools/HashesPanel";
 import HiddenPixelsPanel from "@/components/tools/HiddenPixelsPanel";
 import JpegPanel from "@/components/tools/JpegPanel";
@@ -101,6 +103,15 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
     copymove: result.copy_move?.image
       ? { src: result.copy_move.image, label: "Copies", alt: "The photo faded to grey, one copy in saffron and its twin in teal" }
       : null,
+    // Not for a cropped (very big) photo: the map would not line up.
+    ghosts:
+      result.jpeg_ghost?.image && !result.jpeg_ghost.cropped
+        ? {
+            src: result.jpeg_ghost.image,
+            label: "Ghost map",
+            alt: `Ghost map at quality ${result.jpeg_ghost.map_quality}: dark parts were saved at about that quality before`,
+          }
+        : null,
     // Only when both have the same shape, so the wipe lines up.
     thumbnail:
       thumb?.image && thumb.aspect_matches && !thumb.letterboxed
@@ -125,6 +136,7 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
     noise: <NoisePanel result={result} />,
     copymove: <CopyMovePanel result={result} />,
     jpeg: <JpegPanel result={result} />,
+    ghosts: <JpegGhostPanel result={result} />,
     strings: <StringsPanel result={result} />,
     hidden: <HiddenPixelsPanel result={result} />,
     hashes: <HashesPanel result={result} />,

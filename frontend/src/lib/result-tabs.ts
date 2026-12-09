@@ -17,6 +17,7 @@ export type TabId =
   | "noise"
   | "copymove"
   | "jpeg"
+  | "ghosts"
   | "strings"
   | "hidden"
   | "hashes";
@@ -66,6 +67,17 @@ export const TABS: TabInfo[] = [
     label: "JPEG quality",
     tool: "jpeg-quality",
     notApplicable: (r) => (r.jpeg_quality?.is_jpeg ? null : `This is a ${r.file.format ?? "non-JPEG"} file, so it has no JPEG compression tables.`),
+  },
+  {
+    id: "ghosts",
+    label: "JPEG ghosts",
+    tool: "jpeg-ghost",
+    notApplicable: (r) =>
+      r.jpeg_ghost?.applicable
+        ? null
+        : r.jpeg_quality?.is_jpeg
+          ? "The image is too small or could not be read for the JPEG ghost check."
+          : `This is a ${r.file.format ?? "non-JPEG"} file, so it carries no JPEG saving history to read.`,
   },
   { id: "strings", label: "Strings", tool: "strings" },
   // Never "not applicable": its tab always gives a clear answer for the

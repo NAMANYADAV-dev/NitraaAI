@@ -40,6 +40,14 @@ function quietSummary(id: TabId, r: AnalysisResult): string {
           : r.copy_move.pattern_detected
             ? "Repeating pattern, nothing copied"
             : "No copied areas";
+    case "ghosts":
+      return !r.jpeg_ghost?.applicable
+        ? "Not checked"
+        : r.jpeg_ghost.areas.length
+          ? `${r.jpeg_ghost.areas.length} area(s) with a different history`
+          : r.jpeg_ghost.earlier_quality !== null
+            ? `Saved before at about quality ${r.jpeg_ghost.earlier_quality}`
+            : "One JPEG history";
     case "jpeg":
       return r.jpeg_quality?.estimated_quality ? `Quality ${r.jpeg_quality.estimated_quality}` : "Not a JPEG";
     case "strings":
