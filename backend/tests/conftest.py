@@ -13,8 +13,9 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.api.routes import place_guess
 from app.main import app
-from app.services.location import nominatim, ocr
+from app.services.location import gemini, nominatim, ocr
 
 
 @pytest.fixture(autouse=True)  # autouse = runs before EVERY test automatically
@@ -23,6 +24,8 @@ def reset_rate_limiter():
     Without this, many tests in a row would hit the 20/minute rate limit
     (the test client always looks like the same IP address)."""
     app.state.limiter.reset()
+    place_guess.visitor_limiter.reset()       # the AI place guess has its own limits
+    place_guess.site_limiter.reset()
 
 
 @pytest.fixture(autouse=True)
@@ -36,6 +39,14 @@ def no_internet_address_lookup(monkeypatch):
     monkeypatch.setattr(nominatim, "_transport", httpx.MockTransport(lambda _request: httpx.Response(503)))
     yield
     nominatim.clear_cache()
+
+
+@pytest.fixture(autouse=True)
+def no_internet_gemini(monkeypatch):
+    """No test may reach the real Gemini, even with a real key in
+    backend/.env: without a client, calls go to a fake server that answers
+    "503 unavailable", unless a test puts its own fake in `gemini._transport`."""
+    monkeypatch.setattr(gemini, "_transport", httpx.MockTransport(lambda _request: httpx.Response(503)))
 
 
 @pytest.fixture(autouse=True)

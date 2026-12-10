@@ -488,6 +488,38 @@ export interface OcrResult {
   findings: Finding[];
 }
 
+/**
+ * "Ask AI where this is" <-> backend/app/services/location/gemini.py
+ * (POST /api/place-guess). ALWAYS an AI guess, never a fact. All texts come
+ * from the AI: untrusted, shown as plain text only.
+ */
+export interface PlaceGuess {
+  /** found / unknown (AI could not tell) / busy (free limit used up) /
+   *  blocked (Google's safety filter) / unavailable / disabled */
+  status: "found" | "unknown" | "busy" | "blocked" | "unavailable" | "disabled";
+  place_name: string | null;
+  city: string | null;
+  /** State or province. */
+  region: string | null;
+  country: string | null;
+  country_code: string | null;
+  /** The AI's ESTIMATE of the position, not a measurement. */
+  latitude: number | null;
+  longitude: number | null;
+  confidence: "low" | "medium" | "high" | null;
+  /** What in the picture the AI used ("Gurmukhi script on signs"). */
+  clues: string[];
+  /** Why there is no guess: a short sentence from OUR server, safe to show. */
+  reason: string | null;
+  /** What left our server, for the privacy note. */
+  sent_width: number | null;
+  sent_height: number | null;
+  sent_text_lines: number;
+  model: string | null;
+  source: string;
+  is_ai_guess: boolean;
+}
+
 /** Phase 3 thumbnail tool <-> backend/app/services/forensics/thumbnail.py. */
 export interface ThumbnailResult {
   /** Did the file carry an EXIF preview at all? */

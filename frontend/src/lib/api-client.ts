@@ -19,7 +19,7 @@
  *   error handling changes, we fix it here once.
  */
 
-import type { AnalysisResult, ApiError } from "@/types/api";
+import type { AnalysisResult, ApiError, PlaceGuess } from "@/types/api";
 
 /**
  * Backend address. Read from the environment setting NEXT_PUBLIC_API_URL
@@ -99,4 +99,59 @@ export async function analyzeImage(file: File, signal?: AbortSignal): Promise<An
 
   // The backend promises this shape (see types/api.ts and the Python models).
   return (await response.json()) as AnalysisResult;
+}
+
+/**
+ * Can this server run "Ask AI where this is"? (GET /api/place-guess/available)
+ * Any problem = false: the button is simply not shown.
+ */
+export async function isPlaceGuessAvailable(signal?: AbortSignal): Promise<boolean> {
+  try {
+    const response = await fetch(`${API_URL}/api/place-guess/available`, { signal });
+    if (!response.ok) return false;
+    const body = (await response.json()) as { available?: unknown };
+    return body.available === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ask the AI where the photo was taken (POST /api/place-guess). ONLY call
+ * this after the user pressed the button and saw what will be sent: the
+ * photo goes to Google (with its metadata removed by our server).
+ *
+ * @param file      the same photo that was analysed (our server kept nothing)
+ * @param ocrLines  the text lines our OCR found, sent as clues
+ * @throws ApiRequestError  on network problems or any non-2xx reply (429 =
+ *                          our own limits); Google's problems come back as
+ *                          a normal PlaceGuess with a status instead
+ */
+export async function askWhereThisIs(file: File, ocrLines: string[], signal?: AbortSignal): Promise<PlaceGuess> {
+  const form = new FormData();
+  form.append("file", file);
+  // Our server accepts at most 8,000 characters of OCR text.
+  if (ocrLines.length) form.append("ocr_text", ocrLines.join("\n").slice(0, 8000));
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/place-guess`, { method: "POST", body: form, signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw new ApiRequestError("Could not reach the analysis server. Check that it is running and try again.");
+  }
+
+  if (!response.ok) {
+    // This route's own 429s explain which limit was hit: show that text.
+    if (response.status === 429) {
+      try {
+        const body = (await response.json()) as Partial<ApiError>;
+        if (typeof body.detail === "string") throw new ApiRequestError(body.detail, 429);
+      } catch (err) {
+        if (err instanceof ApiRequestError) throw err;
+      }
+    }
+    throw new ApiRequestError(await readErrorMessage(response), response.status);
+  }
+  return (await response.json()) as PlaceGuess;
 }

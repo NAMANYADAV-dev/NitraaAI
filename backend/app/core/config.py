@@ -151,11 +151,17 @@ class Settings(BaseSettings):
     # SecretStr: printing or logging the settings shows "**********", never
     # the key. Code that calls Gemini reads it with .get_secret_value().
     gemini_api_key: SecretStr = SecretStr("")
-    # Google renames models: check the current free model in Google's Gemini
-    # API docs when the client is written, and set it here.
-    gemini_model: str = ""
+    # Checked in Google's Gemini API docs on 2026-12-10: stable, free tier,
+    # takes images, the fastest 3.5 model. Google renames models: when it
+    # does, set GEMINI_MODEL to the new name. Empty = the button is hidden.
+    gemini_model: str = "gemini-3.5-flash-lite"
     # false = never send anything to Gemini, even with a key.
     place_detection_enabled: bool = True
+    # Extra limits for "Ask AI where this is" (api/routes/place_guess.py), on
+    # top of RATE_LIMIT, because each one uses the free Gemini quota:
+    # per visitor, and for the whole site together (format "count/period").
+    place_guess_rate_limit: str = "5/minute"
+    place_guess_site_limit: str = "200/day"
 
     # ---- Optional site-owner API keys -----------------------------------
     # Empty = not configured. Features that need a key check for this.

@@ -11,16 +11,22 @@
  *   3. The map, ONLY after "Show map" is pressed: its pictures come from
  *      OpenStreetMap in the user's own browser, so the user decides.
  *      (next/dynamic with ssr: false: Leaflet reads `window` on import.)
- *   4. The numbers: position, altitude, direction, accuracy, both clocks.
- *   5. How to read it.
+ *   4. "Ask AI where this is" (PlaceGuessCard.tsx): Google's Gemini guesses
+ *      the place from what the photo shows, only after the user agrees to
+ *      send it. Shown for photos WITHOUT GPS too - that is where it helps
+ *      most. A guess with a position appears on the map as a teal "AI" ring
+ *      next to the GPS pin.
+ *   5. The numbers: position, altitude, direction, accuracy, both clocks.
+ *   6. How to read it.
  */
 
 import dynamic from "next/dynamic";
 import { useState } from "react";
 
-import type { AddressResult, AnalysisResult, GpsResult } from "@/types/api";
+import type { AddressResult, AnalysisResult, GpsResult, PlaceGuess } from "@/types/api";
 
 import { HowToRead, NotApplicable, Stat, ToolPanel } from "./PanelParts";
+import PlaceGuessCard from "./PlaceGuessCard";
 
 const GpsMap = dynamic(() => import("./GpsMap"), {
   ssr: false,
@@ -110,12 +116,14 @@ function Address({ address }: { address: AddressResult }) {
 // ---------------------------------------------------------------------------
 export default function LocationPanel({ result }: { result: AnalysisResult }) {
   const [showMap, setShowMap] = useState(false);
+  const [guess, setGuess] = useState<PlaceGuess | null>(null);
   const gps = result.gps;
 
   if (!gps?.has_gps_block) {
     return (
       <ToolPanel title="Location" intro={INTRO}>
         <NotApplicable reason="This photo carries no GPS location. Messengers and social media remove it, and many people switch it off." />
+        <PlaceGuessCard result={result} hasGpsMap={false} onGuess={setGuess} />
       </ToolPanel>
     );
   }
@@ -185,16 +193,17 @@ export default function LocationPanel({ result }: { result: AnalysisResult }) {
             {showMap ? (
               <div className="mt-2">
                 <GpsMap
-                  latitude={latitude}
-                  longitude={longitude}
-                  accuracyM={gps.accuracy_m}
-                  directionDeg={gps.direction_deg}
+                  // The map reads its view once: a new guess re-creates it, so both pins fit.
+                  key={guess ? `guess-${guess.latitude}-${guess.longitude}` : "gps"}
+                  gps={{ latitude, longitude, accuracyM: gps.accuracy_m, directionDeg: gps.direction_deg }}
+                  guess={guess && guess.latitude !== null && guess.longitude !== null ? { latitude: guess.latitude, longitude: guess.longitude } : null}
                   label={`Map of where the photo was taken${place ? `: ${place}` : ""}`}
                 />
                 <p className="mt-2 text-xs text-muted">
                   Saffron pin = the GPS position
                   {gps.direction_deg !== null && "; its arrow = where the camera faced"}
-                  {gps.accuracy_m !== null && "; teal circle = how far off the position may be"}.
+                  {gps.accuracy_m !== null && "; teal circle = how far off the position may be"}
+                  {guess && "; dashed teal \u201cAI\u201d ring = the AI\u2019s guess (an estimate)"}.
                 </p>
               </div>
             ) : (
@@ -226,7 +235,10 @@ export default function LocationPanel({ result }: { result: AnalysisResult }) {
         </>
       )}
 
-      {/* ---- 4. The numbers ---- */}
+      {/* ---- 4. The AI place guess, only after the user agrees ---- */}
+      <PlaceGuessCard result={result} hasGpsMap={hasPosition} onGuess={setGuess} />
+
+      {/* ---- 5. The numbers ---- */}
       <dl className="mt-6 grid grid-cols-2 gap-x-8 gap-y-4">
         {hasPosition && (
           <Stat

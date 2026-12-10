@@ -11,10 +11,16 @@
  *     - upload and analysis        backend/app/api/routes/analyze.py
  *     - address lookup + its cache backend/app/services/location/nominatim.py
  *     - the map (loads on click)   components/tools/LocationPanel.tsx, GpsMap.tsx
+ *     - "Ask AI where this is"     backend/app/services/location/gemini.py (what is
+ *                                  sent, metadata stripped, nothing kept) and its
+ *                                  button in LocationPanel.tsx (off until pressed)
  *     - rate limit / logs          backend/app/core/rate_limit.py, errors.py, Dockerfile
  *     - hosts                      Vercel (website), Hugging Face (backend)
- *   Before adding Gemini place detection (or anything else that sends data
- *   to another service), add it here and update LAST_UPDATED.
+ *   The Gemini text follows Google's Gemini API terms (effective 23 March
+ *   2026): on the FREE tier Google may use what is sent to improve and train
+ *   its models, and human reviewers may read it. If we move to a paid key,
+ *   rewrite that part. Anything new that sends data to another service must
+ *   be added here first, and LAST_UPDATED changed.
  *
  * A server component with fixed text: pre-built once, no browser code.
  */
@@ -27,7 +33,7 @@ export const metadata: Metadata = {
   description: "What happens to your photo on NetraAI: analysed in memory, never saved, nothing sold or tracked.",
 };
 
-const LAST_UPDATED = "9 December 2026";
+const LAST_UPDATED = "10 December 2026";
 
 const SUMMARY = [
   "Your photo is analysed in our server's memory and then thrown away. It is never written to disk or a database.",
@@ -35,6 +41,7 @@ const SUMMARY = [
   "The results exist only in your browser tab. Close or reload it and they are gone.",
   "If the photo has a GPS position, only that position, rounded to about 100 m, is sent to OpenStreetMap to find the address.",
   "The map loads from OpenStreetMap only when you press “Show map”.",
+  "Your photo goes to Google's Gemini AI only if you press “Ask AI where this is”, and then only a smaller copy with its hidden data removed.",
 ];
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
@@ -122,6 +129,30 @@ export default function PrivacyPage() {
           </p>
         </Section>
 
+        <Section id="ai" title="If you press “Ask AI where this is”">
+          <p>
+            This button asks <Outside href="https://ai.google.dev/">Google&rsquo;s Gemini AI</Outside> to guess where
+            the photo was taken. <strong>It is off until you press it</strong>, and nothing goes to Google before that.
+          </p>
+          <p>
+            When you press it, our server sends Google <strong>a smaller copy of the picture with all its hidden data
+            removed</strong> (no GPS position, camera details, dates or file name), plus any text our server read in
+            the picture, such as signs. Google sees the request coming from our server, not from your browser or
+            your IP address. We do not keep the picture or the answer; the answer goes back only to your tab.
+          </p>
+          <p>
+            <strong>Please read this before you press it.</strong> We use Gemini&rsquo;s free service. Under{" "}
+            <Outside href="https://ai.google.dev/gemini-api/terms">Google&rsquo;s terms</Outside> for it, Google may
+            use what is sent to improve its products, <strong>including training its AI</strong>, and{" "}
+            <strong>people at Google may look at it</strong> (Google says it first removes the link to our account).
+            So do not use the button on private photos, such as photos of people, documents, or the inside of a home.
+          </p>
+          <p>
+            The answer is <strong>an AI guess, not a fact</strong>. It can be wrong or name a place that does not
+            exist, especially for ordinary streets. It never changes the risk score on its own.
+          </p>
+        </Section>
+
         <Section id="server" title="What our server sees">
           <p>
             Like every website, our server sees your IP address when your browser connects. We use it only to stop
@@ -151,9 +182,8 @@ export default function PrivacyPage() {
 
         <Section id="changes" title="If this changes">
           <p>
-            If we ever add a feature that sends something to another service, for example an AI guess of where a photo
-            was taken, it will stay off until you choose it, it will say what is sent before it sends it, and this page
-            will be updated first.
+            If we ever add another feature that sends something to another service, it will stay off until you choose
+            it, it will say what is sent before it sends it, and this page will be updated first.
           </p>
           <p>
             <Link href="/" className="font-medium text-iris underline underline-offset-2 hover:text-ink">

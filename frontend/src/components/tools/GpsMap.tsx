@@ -8,6 +8,10 @@
  *     - an arrow on the pin pointing where the camera faced, when the photo
  *       recorded it
  *     - a circle for the GPS accuracy, when the photo recorded it
+ *     - the AI's guess, when the user asked for one: a hollow teal "AI"
+ *       ring, so it never looks like the photo's own (solid saffron) pin.
+ *       With both pins the map zooms out to show the two together.
+ *     Either pin may be missing (no GPS, or no AI guess).
  *
  * LOADED ONLY ON CLICK:
  *   LocationPanel loads this file with next/dynamic (ssr: false) and only
@@ -53,34 +57,58 @@ function pin(direction: number | null): L.DivIcon {
   });
 }
 
-interface GpsMapProps {
+/** The AI's estimate: a hollow teal ring marked "AI", unlike the solid GPS pin. */
+function guessPin(): L.DivIcon {
+  return L.divIcon({
+    className: "",
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+    html: `<div style="width:30px;height:30px;border-radius:9999px;border:3px dashed ${IRIS};background:rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center;font:700 10px/1 system-ui,sans-serif;color:${IRIS}">AI</div>`,
+  });
+}
+
+export interface GpsPoint {
   latitude: number;
   longitude: number;
   accuracyM: number | null;
   directionDeg: number | null;
+}
+
+interface GpsMapProps {
+  /** The photo's own GPS position (solid saffron pin). */
+  gps?: GpsPoint | null;
+  /** The AI's estimated position (hollow teal "AI" ring). */
+  guess?: { latitude: number; longitude: number } | null;
   /** Read out by screen readers, e.g. "Map: Amritsar, Punjab, India". */
   label: string;
 }
 
-export default function GpsMap({ latitude, longitude, accuracyM, directionDeg, label }: GpsMapProps) {
-  const centre: [number, number] = [latitude, longitude];
+export default function GpsMap({ gps = null, guess = null, label }: GpsMapProps) {
+  const gpsAt: [number, number] | null = gps ? [gps.latitude, gps.longitude] : null;
+  const guessAt: [number, number] | null = guess ? [guess.latitude, guess.longitude] : null;
+  const only = gpsAt ?? guessAt;
+  if (!only) return null;
+  // Both pins: fit the map around them. One pin: centre on it (closer for GPS,
+  // wider for the AI's estimate, which is rarely exact).
+  const view =
+    gpsAt && guessAt
+      ? { bounds: L.latLngBounds([gpsAt, guessAt]), boundsOptions: { padding: [48, 48] as [number, number], maxZoom: 16 } }
+      : { center: only, zoom: gpsAt ? 16 : 13 };
   return (
     <div role="region" aria-label={label} className="overflow-hidden rounded-md border border-line">
-      <MapContainer
-        center={centre}
-        zoom={16}
-        scrollWheelZoom={false}
-        style={{ height: 320, width: "100%" }}
-      >
+      <MapContainer {...view} scrollWheelZoom={false} style={{ height: 320, width: "100%" }}>
         <TileLayer url={TILES} attribution={ATTRIBUTION} maxZoom={19} />
-        {accuracyM !== null && accuracyM > 0 && (
+        {gpsAt && gps && gps.accuracyM !== null && gps.accuracyM > 0 && (
           <Circle
-            center={centre}
-            radius={accuracyM}
+            center={gpsAt}
+            radius={gps.accuracyM}
             pathOptions={{ color: IRIS, weight: 2, fillColor: IRIS, fillOpacity: 0.12 }}
           />
         )}
-        <Marker position={centre} icon={pin(directionDeg)} keyboard={false} title="Where the GPS says the photo was taken" />
+        {guessAt && <Marker position={guessAt} icon={guessPin()} keyboard={false} title="The AI's guess (an estimate)" />}
+        {gpsAt && gps && (
+          <Marker position={gpsAt} icon={pin(gps.directionDeg)} keyboard={false} title="Where the GPS says the photo was taken" />
+        )}
       </MapContainer>
     </div>
   );
