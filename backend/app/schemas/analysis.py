@@ -25,6 +25,7 @@ from enum import Enum
 from pydantic import BaseModel, Field
 
 from app.schemas.finding import Finding
+from app.services.device.phone_lookup import DeviceInfo
 from app.services.forensics.copy_move import CopyMoveResult
 from app.services.forensics.digest import DigestResult
 from app.services.forensics.ela import ElaResult
@@ -127,6 +128,9 @@ class AnalysisResult(BaseModel):
     gps: GpsResult | None = None
     # Phase 5 - text read from the photo (signs, boards); a clue to the place.
     ocr: OcrResult | None = None
+    # Phase 5b - which phone the EXIF make/model is (AI knowledge, may be out
+    # of date). A description only: it adds no findings and never scores.
+    device: DeviceInfo | None = None
 
     # Overall risk: 0 = nothing suspicious ... 100 = very dangerous.
     # `ge`/`le` make Pydantic reject numbers outside 0-100.

@@ -177,7 +177,7 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
   // ---- The selected tab's details ------------------------------------------
   const panel = {
     overview: <OverviewPanel result={result} onOpen={(id) => select(id)} />,
-    metadata: result.metadata ? <MetadataPanel metadata={result.metadata} /> : null,
+    metadata: result.metadata ? <MetadataPanel metadata={result.metadata} device={result.device} /> : null,
     location: <LocationPanel result={result} />,
     text: <TextPanel result={result} pinned={textPinned} onPin={setTextPinned} onPoint={setTextPointed} />,
     thumbnail: <ThumbnailPanel result={result} previewUrl={previewUrl} />,

@@ -19,26 +19,86 @@
  *     6. All tags: every EXIF tag in a table, folded away by default
  *        inside a native <details> element ("Show all 42 tags").
  *   If the photo had no EXIF at all, parts 1, 2, 3, 5 and 6 become one short note.
+ *   Under "Camera or phone" in part 1: the phone lookup (`device`), which
+ *   phone the make/model is, when it came out and its newest software. It
+ *   comes from Google Gemini's own knowledge (only the make/model TEXT was
+ *   sent), so it is labelled as AI knowledge that can be out of date.
  *
  * SAFETY:
  *   Every value here was written by whoever made the file, so it is
  *   untrusted. React shows it as plain text (it escapes it), so even a tag
  *   containing <script> can never run. The map link is built only from the
- *   two GPS NUMBERS, never from tag text.
+ *   two GPS NUMBERS, never from tag text. The phone lookup's text comes
+ *   from an AI and is treated the same way: plain text only.
  *
  *   No state or browser actions, so it needs no "use client".
  */
 
-import type { FileStructureResult, MakerNotesResult, MetadataResult } from "@/types/api";
+import type { ReactNode } from "react";
 
-/** One row of the key facts: a label and its value (or "Not recorded"). */
-function Fact({ label, value }: { label: string; value: string | null }) {
+import type { DeviceInfo, FileStructureResult, MakerNotesResult, MetadataResult } from "@/types/api";
+
+/** One row of the key facts: a label and its value (or "Not recorded"),
+ *  and anything extra to show under the value. */
+function Fact({ label, value, children }: { label: string; value: string | null; children?: ReactNode }) {
   return (
     <div className="border-t border-line py-3">
       <dt className="text-sm text-muted">{label}</dt>
       <dd className={`mt-0.5 break-words font-medium ${value ? "text-ink" : "text-muted"}`}>
         {value ?? "Not recorded"}
       </dd>
+      {children && <dd>{children}</dd>}
+    </div>
+  );
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "2018" / "2018-07" / "2018-07-10" -> "2018" / "July 2018" / "10 July 2018".
+ *  Done by hand (no Date) so no time zone can shift the day. */
+function launchText(date: string): string {
+  const [year, month, day] = date.split("-");
+  const name = month ? MONTHS[Number(month) - 1] : undefined;
+  if (!name) return year;
+  return day ? `${Number(day)} ${name} ${year}` : `${name} ${year}`;
+}
+
+/**
+ * The phone lookup under "Camera or phone". Shows the answer when found, a
+ * short line when the AI did not know it or the lookup could not run, and
+ * nothing when there was nothing to look up or it is switched off.
+ */
+function DeviceAnswer({ device }: { device: DeviceInfo | null | undefined }) {
+  if (!device || device.status === "skipped" || device.status === "disabled") return null;
+
+  if (device.status !== "found") {
+    const text =
+      device.status === "unknown"
+        ? "The AI does not know this model."
+        : (device.reason ?? "The phone lookup is not available right now.");
+    return <p className="mt-1.5 text-sm text-muted">{text}</p>;
+  }
+
+  const facts = [
+    device.launch_date ? `Launched ${launchText(device.launch_date)}` : null,
+    device.latest_software ? `Latest software: ${device.latest_software}` : null,
+  ].filter(Boolean);
+
+  return (
+    <div className="mt-2 rounded-md border border-line bg-paper px-3.5 py-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold text-ink">{device.device_name}</span>
+        <span className="rounded-sm bg-iris-soft px-1.5 py-0.5 text-xs font-semibold text-iris">AI knowledge</span>
+        {device.confidence && (
+          <span className="rounded-sm border border-line px-1.5 py-0.5 text-xs text-muted">
+            {device.confidence} confidence
+          </span>
+        )}
+      </div>
+      {facts.length > 0 && <p className="mt-1 text-sm text-ink">{facts.join(" · ")}</p>}
+      <p className="mt-1.5 text-xs leading-relaxed text-muted">
+        {device.note} Only the make and model were sent to Google Gemini, never the photo.
+      </p>
     </div>
   );
 }
@@ -184,7 +244,7 @@ function MakerNotesGroup({ notes }: { notes: MakerNotesResult | undefined }) {
   );
 }
 
-export default function MetadataPanel({ metadata }: { metadata: MetadataResult }) {
+export default function MetadataPanel({ metadata, device: lookup }: { metadata: MetadataResult; device?: DeviceInfo | null }) {
   const tagEntries = Object.entries(metadata.tags);
   const device =
     [metadata.camera_make, metadata.camera_model].filter(Boolean).join(" ") || null;
@@ -216,7 +276,9 @@ export default function MetadataPanel({ metadata }: { metadata: MetadataResult }
           {/* ================= 1 + 2. Key facts and location ================= */}
           <div className="mt-4 grid gap-x-10 md:grid-cols-2">
             <dl>
-              <Fact label="Camera or phone" value={device} />
+              <Fact label="Camera or phone" value={device}>
+                <DeviceAnswer device={lookup} />
+              </Fact>
               <Fact label="Software" value={metadata.software} />
               <Fact label="Taken" value={metadata.taken_at} />
               <Fact label="Last saved" value={metadata.modified_at} />

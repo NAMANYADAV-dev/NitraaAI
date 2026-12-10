@@ -162,6 +162,12 @@ class Settings(BaseSettings):
     # per visitor, and for the whole site together (format "count/period").
     place_guess_rate_limit: str = "5/minute"
     place_guess_site_limit: str = "200/day"
+    # Phone/camera lookup (services/device/phone_lookup.py): runs with every
+    # analysis that names a camera model; sends ONLY the make/model text to
+    # Gemini (same key and model), no web search. Answers are kept 7 days
+    # per model, so this limit counts only NEW models, for the whole site.
+    device_lookup_enabled: bool = True
+    device_lookup_daily_limit: int = 300
 
     # ---- Optional site-owner API keys -----------------------------------
     # Empty = not configured. Features that need a key check for this.

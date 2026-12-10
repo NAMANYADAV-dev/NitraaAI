@@ -14,7 +14,10 @@
  *     - "Ask AI where this is"     backend/app/services/location/gemini.py (what is
  *                                  sent, metadata stripped, nothing kept) and its
  *                                  button in LocationPanel.tsx (off until pressed)
- *     - rate limit / logs          backend/app/core/rate_limit.py, errors.py, Dockerfile
+ *     - phone lookup (automatic)   backend/app/services/device/phone_lookup.py (only
+ *                                  camera make + model TEXT, no picture; answers
+ *                                  kept in memory 7 days per model; daily limit)
+ *     - rate limit / logs         backend/app/core/rate_limit.py, errors.py, Dockerfile
  *     - hosts                      Vercel (website), Hugging Face (backend)
  *   The Gemini text follows Google's Gemini API terms (effective 23 March
  *   2026): on the FREE tier Google may use what is sent to improve and train
@@ -42,6 +45,7 @@ const SUMMARY = [
   "If the photo has a GPS position, only that position, rounded to about 100 m, is sent to OpenStreetMap to find the address.",
   "The map loads from OpenStreetMap only when you press “Show map”.",
   "Your photo goes to Google's Gemini AI only if you press “Ask AI where this is”, and then only a smaller copy with its hidden data removed.",
+  "If the photo names the phone or camera that took it, only that name (for example “OPPO CPH1809”) is sent to Gemini to find when it came out. Never the photo.",
 ];
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
@@ -153,6 +157,27 @@ export default function PrivacyPage() {
           </p>
         </Section>
 
+        <Section id="device" title="If the photo names the phone that took it">
+          <p>
+            Many photos store the make and model of the phone or camera, such as &ldquo;OPPO&rdquo; and
+            &ldquo;CPH1809&rdquo;. To tell you which phone that is, when it came out and the newest software it got,
+            our server <strong>automatically</strong> sends <strong>only those two short pieces of text</strong> to{" "}
+            <Outside href="https://ai.google.dev/">Google&rsquo;s Gemini AI</Outside>.{" "}
+            <strong>It never sends the photo</strong>, its GPS position, dates, file name, or anything about you, and
+            Google sees the request coming from our server, not from you.
+          </p>
+          <p>
+            So the same model is not asked twice, the server remembers each model&rsquo;s answer{" "}
+            <strong>in memory for at most 7 days</strong>. This is not linked to any photo or to you, and it is gone
+            when the server restarts. As with the button above, we use Gemini&rsquo;s free service, so Google may use
+            the model name to improve its AI and people at Google may see it.
+          </p>
+          <p>
+            The answer comes from the AI&rsquo;s own knowledge, <strong>not checked online</strong>, so it can be out
+            of date, especially for new phones. It never changes the risk score.
+          </p>
+        </Section>
+
         <Section id="server" title="What our server sees">
           <p>
             Like every website, our server sees your IP address when your browser connects. We use it only to stop
@@ -182,8 +207,8 @@ export default function PrivacyPage() {
 
         <Section id="changes" title="If this changes">
           <p>
-            If we ever add another feature that sends something to another service, it will stay off until you choose
-            it, it will say what is sent before it sends it, and this page will be updated first.
+            If we ever add another feature that sends something to another service, it will say what is sent, anything
+            that sends your photo will stay off until you choose it, and this page will be updated first.
           </p>
           <p>
             <Link href="/" className="font-medium text-iris underline underline-offset-2 hover:text-ink">

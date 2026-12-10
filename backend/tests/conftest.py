@@ -15,6 +15,7 @@ from PIL import Image
 
 from app.api.routes import place_guess
 from app.main import app
+from app.services.device import phone_lookup
 from app.services.location import gemini, nominatim, ocr
 
 
@@ -47,6 +48,17 @@ def no_internet_gemini(monkeypatch):
     backend/.env: without a client, calls go to a fake server that answers
     "503 unavailable", unless a test puts its own fake in `gemini._transport`."""
     monkeypatch.setattr(gemini, "_transport", httpx.MockTransport(lambda _request: httpx.Response(503)))
+
+
+@pytest.fixture(autouse=True)
+def no_internet_device_lookup(monkeypatch):
+    """The phone/camera lookup runs with every analysis that names a camera
+    model. No test may reach the real Gemini with it either: calls go to a
+    fake that answers 503, and the kept answers and daily count start empty."""
+    phone_lookup.clear_cache()
+    monkeypatch.setattr(phone_lookup, "_transport", httpx.MockTransport(lambda _request: httpx.Response(503)))
+    yield
+    phone_lookup.clear_cache()
 
 
 @pytest.fixture(autouse=True)

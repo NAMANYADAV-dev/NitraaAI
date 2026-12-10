@@ -20,6 +20,9 @@ TOOLS CONNECTED SO FAR:
              PCA (colour components; a view, no verdict),
              GPS from EXIF (map position, clock check) + its address,
              OCR (text in the photo, read on our own server)
+    Phase 5b: phone lookup (which phone the EXIF make/model is, when it came
+             out, its latest software; AI knowledge from Google Gemini,
+             only the make/model TEXT is sent, never the image)
     Each new tool is called in step 3 below: it adds its Findings to the
     shared list and stores its full result in its own field.
     Step 4 hands ALL findings to the scoring engine (services/scoring.py),
@@ -29,12 +32,15 @@ TRY IT (server running, from the /docs page or curl):
     curl -F "file=@photo.jpg" http://localhost:8000/api/analyze
 """
 
+import asyncio
+
 from fastapi import APIRouter, File, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
 from app.core.analysis_gate import Deadline, gate
 from app.core.file_validation import read_upload, validate_image
 from app.schemas.analysis import AnalysisResult, FileInfo
+from app.services.device.phone_lookup import lookup_device
 from app.services.forensics.copy_move import analyze_copy_move
 from app.services.forensics.digest import analyze_digest
 from app.services.forensics.ela import analyze_ela
@@ -101,6 +107,36 @@ async def _run_tools(data: bytes, file_info: FileInfo) -> AnalysisResult:
     # Phase 2 - metadata (EXIF): camera, software, dates, GPS.
     result.metadata = await run(analyze_metadata, data)
     result.findings.extend(result.metadata.findings)
+
+    # Phase 5b - phone lookup: starts NOW and runs alongside the other tools
+    # (it only waits for Google, so it needs no worker thread). Gets awaited
+    # just before the score. Sends ONLY the make/model text, never the image.
+    # Never raises; no model in the EXIF = "skipped" at once, nothing sent.
+    device_task = asyncio.create_task(
+        lookup_device(result.metadata.camera_make, result.metadata.camera_model)
+    )
+    try:
+        await _run_forensic_tools(result, data, file_info, run, deadline)
+        # Its answer is a description, not evidence: no Findings, so it
+        # can never change the score.
+        result.device = await device_task
+    finally:
+        # If a tool failed or the time limit hit (503), stop asking Google.
+        if not device_task.done():
+            device_task.cancel()
+
+    # Step 4: one overall answer from all findings together. Runs last, so
+    # every tool's findings are in. Cheap (no image work), so no thread.
+    score = score_findings(result.findings)
+    result.risk_score = score.risk_score
+    result.verdict = score.verdict
+    result.verdict_summary = score.summary
+    result.verdict_reasons = score.reasons
+    return result
+
+
+async def _run_forensic_tools(result: AnalysisResult, data: bytes, file_info: FileInfo, run, deadline: Deadline) -> None:
+    """The tools after metadata, in order. Each adds its findings."""
 
     # Phase 2 - JPEG quality: how hard the image was compressed when last
     # saved. (ELA, the next tool, will use this estimate.)
@@ -182,12 +218,3 @@ async def _run_tools(data: bytes, file_info: FileInfo) -> AnalysisResult:
     # Never raises: not installed / too slow just becomes its status.
     result.ocr = await run(analyze_ocr, data)
     result.findings.extend(result.ocr.findings)
-
-    # Step 4: one overall answer from all findings together. Runs last, so
-    # every tool's findings are in. Cheap (no image work), so no thread.
-    score = score_findings(result.findings)
-    result.risk_score = score.risk_score
-    result.verdict = score.verdict
-    result.verdict_summary = score.summary
-    result.verdict_reasons = score.reasons
-    return result

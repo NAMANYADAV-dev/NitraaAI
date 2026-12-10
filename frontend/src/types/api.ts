@@ -564,6 +564,34 @@ export interface HiddenPixelsResult {
 }
 
 /** Everything we found out about one image. */
+/**
+ * The phone lookup (services/device/phone_lookup.py): which phone or camera
+ * the EXIF make/model is, from Google Gemini's OWN knowledge (no web search).
+ * Only the make/model text was sent. Untrusted AI text: plain text only.
+ * A description, never evidence: it does not change the score.
+ */
+export interface DeviceInfo {
+  /** found / unknown (AI does not know it) / busy (daily or Google limit) /
+   *  unavailable / disabled (switched off or no key) / skipped (no model in the EXIF) */
+  status: "found" | "unknown" | "busy" | "unavailable" | "disabled" | "skipped";
+  /** What was sent, cleaned: "OPPO", "CPH1809". */
+  make: string | null;
+  model: string | null;
+  /** The name people know: "OPPO A5". */
+  device_name: string | null;
+  /** "2018", "2018-07" or "2018-07-10". */
+  launch_date: string | null;
+  /** The newest software it got: "ColorOS 6.0 (Android 9.0)". */
+  latest_software: string | null;
+  confidence: "low" | "medium" | "high" | null;
+  /** "From the AI's own knowledge, not checked online ..." */
+  note: string;
+  /** Why there is no answer: from OUR server, safe to show. */
+  reason: string | null;
+  source: string;
+  is_ai_answer: boolean;
+}
+
 export interface AnalysisResult {
   file: FileInfo;
   findings: Finding[];
@@ -583,6 +611,8 @@ export interface AnalysisResult {
   pca: PcaResult | null;
   gps: GpsResult | null;
   ocr: OcrResult | null;
+  /** Which phone took it (AI knowledge). Optional: older servers lack it. */
+  device?: DeviceInfo | null;
   /** 0 = nothing suspicious ... 100 = very dangerous. */
   risk_score: number;
   verdict: Verdict;
