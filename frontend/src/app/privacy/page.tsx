@@ -17,6 +17,9 @@
  *     - phone lookup (automatic)   backend/app/services/device/phone_lookup.py (only
  *                                  camera make + model TEXT, no picture; answers
  *                                  kept in memory 7 days per model; daily limit)
+ *     - Web search tab             components/tools/WebSearchPanel.tsx (clean copy
+ *                                  made in the browser; the buttons only open
+ *                                  outside sites, NetraAI sends them nothing)
  *     - rate limit / logs         backend/app/core/rate_limit.py, errors.py, Dockerfile
  *     - hosts                      Vercel (website), Hugging Face (backend)
  *   The Gemini text follows Google's Gemini API terms (effective 23 March
@@ -175,6 +178,20 @@ export default function PrivacyPage() {
           <p>
             The answer comes from the AI&rsquo;s own knowledge, <strong>not checked online</strong>, so it can be out
             of date, especially for new phones. It never changes the risk score.
+          </p>
+        </Section>
+
+        <Section id="search" title="If you use the Web search tab">
+          <p>
+            The <strong>&ldquo;Download a clean copy&rdquo;</strong> button makes a copy of your picture without its
+            hidden data (GPS position, camera details, dates and other tags). It is made{" "}
+            <strong>inside your browser</strong>; nothing is sent to us or anyone else.
+          </p>
+          <p>
+            The four search buttons only <strong>open</strong> Google Lens, Bing, Yandex or TinEye in a new tab.{" "}
+            <strong>NetraAI sends them nothing</strong>: not your photo, not the results. If you then upload a photo
+            there yourself, that site receives it under its own privacy policy, not ours, and may keep it. Use the clean
+            copy so they do not get the photo&rsquo;s location.
           </p>
         </Section>
 

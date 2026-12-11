@@ -16,6 +16,7 @@
  *     Location       original only (the place, address and on-click map are in its panel)
  *     Text           original + a box around each line of text read (the
  *                    line pointed at or clicked in the panel is highlighted)
+ *     Web search     original only (clean copy + search sites in its panel)
  *     Thumbnail      Original <-> stored Preview slider (same shape only)
  *     ELA            Original <-> ELA slider + ELA markers
  *     Noise          Original <-> Noise map slider + smooth-area markers
@@ -53,6 +54,7 @@ import PcaPanel from "@/components/tools/PcaPanel";
 import StringsPanel from "@/components/tools/StringsPanel";
 import TextPanel from "@/components/tools/TextPanel";
 import ThumbnailPanel from "@/components/tools/ThumbnailPanel";
+import WebSearchPanel from "@/components/tools/WebSearchPanel";
 import { formatBytes } from "@/lib/format";
 import { getMarker, getOtherCopy } from "@/lib/markers";
 import { TABS, tabForTool, type TabId } from "@/lib/result-tabs";
@@ -180,6 +182,7 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
     metadata: result.metadata ? <MetadataPanel metadata={result.metadata} device={result.device} /> : null,
     location: <LocationPanel result={result} />,
     text: <TextPanel result={result} pinned={textPinned} onPin={setTextPinned} onPoint={setTextPointed} />,
+    search: <WebSearchPanel result={result} previewUrl={previewUrl} />,
     thumbnail: <ThumbnailPanel result={result} previewUrl={previewUrl} />,
     ela: <ElaPanel result={result} />,
     noise: <NoisePanel result={result} />,

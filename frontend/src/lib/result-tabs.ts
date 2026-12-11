@@ -14,6 +14,7 @@ export type TabId =
   | "metadata"
   | "location"
   | "text"
+  | "search"
   | "thumbnail"
   | "ela"
   | "noise"
@@ -54,6 +55,8 @@ export const TABS: TabInfo[] = [
         ? (r.ocr?.message ?? "Text reading is not available on this server.")
         : null,
   },
+  // Reverse image search: no backend tool, no findings, always available.
+  { id: "search", label: "Web search", tool: null },
   {
     id: "thumbnail",
     label: "Thumbnail",
