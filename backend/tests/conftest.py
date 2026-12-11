@@ -16,7 +16,7 @@ from PIL import Image
 from app.api.routes import place_guess
 from app.main import app
 from app.services.device import phone_lookup
-from app.services.location import gemini, nominatim, ocr
+from app.services.location import gemini, nominatim, ocr, place_photos
 
 
 @pytest.fixture(autouse=True)  # autouse = runs before EVERY test automatically
@@ -59,6 +59,16 @@ def no_internet_device_lookup(monkeypatch):
     monkeypatch.setattr(phone_lookup, "_transport", httpx.MockTransport(lambda _request: httpx.Response(503)))
     yield
     phone_lookup.clear_cache()
+
+
+@pytest.fixture(autouse=True)
+def no_internet_place_photos(monkeypatch):
+    """No test may reach the real Wikimedia Commons: calls go to a fake that
+    answers 503, and kept answers start empty."""
+    place_photos.clear_cache()
+    monkeypatch.setattr(place_photos, "_transport", httpx.MockTransport(lambda _request: httpx.Response(503)))
+    yield
+    place_photos.clear_cache()
 
 
 @pytest.fixture(autouse=True)

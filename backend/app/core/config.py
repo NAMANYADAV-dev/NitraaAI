@@ -169,6 +169,17 @@ class Settings(BaseSettings):
     device_lookup_enabled: bool = True
     device_lookup_daily_limit: int = 300
 
+    # ---- Photos of the AI-guessed place (location/place_photos.py) -------
+    # After "Ask AI where this is", 2-3 photos of that place from Wikimedia
+    # Commons (free, no key). Only the AI's guessed place name / estimated
+    # position is sent, never the user's photo.
+    place_photos_enabled: bool = True
+    # Wikimedia's User-Agent policy needs contact info: a project URL or an
+    # email of the site owner. EMPTY = the feature stays off (Wikimedia
+    # blocks requests without it).
+    wikimedia_contact: str = ""
+    wikimedia_api_url: str = "https://commons.wikimedia.org/w/api.php"
+
     # ---- Optional site-owner API keys -----------------------------------
     # Empty = not configured. Features that need a key check for this.
     # SecretStr, like the Gemini key: hidden when printed or logged.
