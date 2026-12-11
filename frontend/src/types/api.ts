@@ -118,6 +118,62 @@ export interface MakerNotesResult {
 
 /** Phase 2 metadata tool <-> backend/app/services/forensics/metadata.py.
  *  All text here comes from inside the photo: untrusted, show it as text only. */
+/** One step of the XMP edit history (xmpMM:History). */
+export interface XmpEvent {
+  /** "created", "saved", "converted", "derived", "edited" ... */
+  action: string | null;
+  /** ISO date-time as written in the file, e.g. "2024-03-01T10:22:33+05:30". */
+  when: string | null;
+  /** "Adobe Photoshop 25.0 (Windows)" */
+  software: string | null;
+  /** "/" = the whole image, "/metadata" ... */
+  changed: string | null;
+  /** "from image/png to image/jpeg" */
+  parameters: string | null;
+}
+
+/**
+ * The XMP block <-> backend/app/services/forensics/xmp.py. Written by
+ * whoever made the file: untrusted text, shown as plain text only.
+ */
+export interface XmpResult {
+  present: boolean;
+  /** false = found but broken, too large or refused for safety. */
+  readable: boolean;
+  size: number;
+  /** JPEG "extended XMP" was joined in. */
+  extended: boolean;
+  creator_tool: string | null;
+  create_date: string | null;
+  modify_date: string | null;
+  metadata_date: string | null;
+  document_id: string | null;
+  original_document_id: string | null;
+  instance_id: string | null;
+  derived_from: Record<string, string>;
+  /** At most 50 steps; `history_count` is the real number. */
+  history: XmpEvent[];
+  history_count: number;
+  history_software: string[];
+  /** Photoshop's older plain-text history. */
+  photoshop_history: string | null;
+  /** Other files placed or pasted in (Photoshop); first 10 IDs listed. */
+  ancestors_count: number;
+  ancestors: string[];
+  camera_raw: boolean;
+  /** IPTC digital source type, e.g. "trainedAlgorithmicMedia" (made by AI). */
+  ai_source: string | null;
+  creators: string[];
+  rights: string | null;
+  description: string | null;
+  has_gps: boolean;
+  /** Short names of the XMP groups used: "photoshop", "crs", "GCamera" ... */
+  namespaces: string[];
+  /** The XML itself, cut short. */
+  packet: string | null;
+  findings: Finding[];
+}
+
 export interface MetadataResult {
   has_exif: boolean;
   camera_make: string | null;
@@ -136,6 +192,9 @@ export interface MetadataResult {
   composite: Record<string, string>;
   /** The camera maker's private block (signature, decoded values). */
   maker_notes: MakerNotesResult;
+  /** The XMP block: edit history, pasted-in files, AI label. Optional:
+   *  older servers do not send it. */
+  xmp?: XmpResult;
   /** Every readable tag, e.g. { "Image Make": "OPPO" }. */
   tags: Record<string, string>;
   findings: Finding[];

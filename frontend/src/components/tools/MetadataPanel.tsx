@@ -16,6 +16,10 @@
  *        signature it carries (and whether that fits the Make tag), its
  *        size, and any values that could be decoded (maker_notes.py).
  *        Hidden when the photo has none; the findings already say so.
+ *     5b. XMP: the second metadata block (xmp.py). The AI label (if any),
+ *        who made the file and when, document IDs, files pasted in, the
+ *        edit history as a timeline, and the raw XML behind a <details>.
+ *        Shown with or without EXIF.
  *     6. All tags: every EXIF tag in a table, folded away by default
  *        inside a native <details> element ("Show all 42 tags").
  *   If the photo had no EXIF at all, parts 1, 2, 3, 5 and 6 become one short note.
@@ -36,7 +40,7 @@
 
 import type { ReactNode } from "react";
 
-import type { DeviceInfo, FileStructureResult, MakerNotesResult, MetadataResult } from "@/types/api";
+import type { DeviceInfo, FileStructureResult, MakerNotesResult, MetadataResult, XmpResult } from "@/types/api";
 
 /** One row of the key facts: a label and its value (or "Not recorded"),
  *  and anything extra to show under the value. */
@@ -244,6 +248,187 @@ function MakerNotesGroup({ notes }: { notes: MakerNotesResult | undefined }) {
   );
 }
 
+/** IPTC digital source type -> what the label says, and how worrying it is. */
+const AI_LABELS: Record<string, { text: string; tone: "bad" | "warn" | "plain" }> = {
+  trainedAlgorithmicMedia: { text: "Made by AI", tone: "bad" },
+  compositeWithTrainedAlgorithmicMedia: { text: "Edited with AI (AI content mixed in)", tone: "bad" },
+  algorithmicallyEnhanced: { text: "Changed by an algorithm", tone: "warn" },
+  algorithmicMedia: { text: "Computer-generated", tone: "warn" },
+  compositeSynthetic: { text: "Composite with synthetic parts", tone: "warn" },
+  composite: { text: "Composite of several images", tone: "warn" },
+  digitalCapture: { text: "Camera photo", tone: "plain" },
+};
+
+/** "2024-03-01T10:22:33+05:30" -> "2024-03-01 10:22:33 +05:30" (text only:
+ *  no Date, so the time zone written in the file is kept as it is). */
+function xmpDate(value: string | null): string | null {
+  if (!value) return null;
+  const match = value.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?(Z|[+-]\d{2}:\d{2})?$/);
+  if (!match) return value;
+  const zone = match[3] === "Z" ? " UTC" : match[3] ? ` ${match[3]}` : "";
+  return `${match[1]} ${match[2]}${zone}`;
+}
+
+/** Part 5b: the XMP block. Hidden when the file has none. */
+function XmpGroup({ xmp }: { xmp: XmpResult | undefined }) {
+  if (!xmp?.present) return null;
+
+  const aside = `${xmp.size.toLocaleString()} bytes${xmp.extended ? " · includes extended XMP" : ""}`;
+  if (!xmp.readable) {
+    return (
+      <div className="mt-6 border-t border-line pt-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="font-semibold text-ink">XMP data</h3>
+          <p className="text-sm text-muted">{aside}</p>
+        </div>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          The file has an XMP block, but it is broken, too large or uses XML features we refuse for safety, so it
+          was not read.
+        </p>
+      </div>
+    );
+  }
+
+  const label = xmp.ai_source ? AI_LABELS[xmp.ai_source] : undefined;
+  const derived = Object.entries(xmp.derived_from).map(([k, v]) => `${k}: ${v}`).join(" · ");
+  const rows: [string, string, string | null][] = [];
+  const add = (name: string, value: string | null | undefined, note: string | null = null) => {
+    if (value) rows.push([name, value, note]);
+  };
+  add("Created with", xmp.creator_tool);
+  add("Created", xmpDate(xmp.create_date));
+  add("Modified", xmpDate(xmp.modify_date));
+  add("Metadata changed", xmpDate(xmp.metadata_date));
+  add("Document ID", xmp.document_id, "This file's own ID, kept when it is saved again.");
+  add(
+    "Original document ID",
+    xmp.original_document_id,
+    xmp.original_document_id && xmp.original_document_id !== xmp.document_id
+      ? "Differs from the document ID: this file was saved from another one."
+      : null,
+  );
+  add("Saved from", derived || null, "The file this one was exported or copied from.");
+  add("Author", xmp.creators.join(", ") || null);
+  add("Rights", xmp.rights);
+  add("Description", xmp.description);
+  add("Camera Raw / Lightroom", xmp.camera_raw ? "Settings stored" : null, "Colours and exposure were adjusted in software.");
+  add("GPS in XMP", xmp.has_gps ? "Yes" : null, "Removing the EXIF location alone would not hide it.");
+  add("Groups used", xmp.namespaces.join(", ") || null);
+
+  return (
+    <>
+      <div className="mt-6 border-t border-line pt-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="font-semibold text-ink">XMP data</h3>
+          <p className="text-sm text-muted">{aside}</p>
+        </div>
+        <p className="mt-1 max-w-[70ch] text-sm leading-relaxed text-muted">
+          A second metadata block that editors, phones and AI tools fill in. Unlike EXIF, it can keep every save,
+          not just the last one.
+        </p>
+
+        {/* The AI label, when the file carries one. */}
+        {label && (
+          <p
+            className={`mt-4 rounded-md border px-4 py-3 text-sm leading-relaxed ${
+              label.tone === "bad" ? "border-bad/40 bg-bad/5" : label.tone === "warn" ? "border-warn/40 bg-warn/5" : "border-line bg-paper"
+            }`}
+          >
+            <span className={`font-semibold ${label.tone === "bad" ? "text-bad" : label.tone === "warn" ? "text-warn" : "text-ink"}`}>
+              Content label: {label.text}.
+            </span>{" "}
+            <span className="text-muted">
+              From the IPTC &ldquo;digital source type&rdquo; field ({xmp.ai_source}). A label can be removed, so a
+              file without one is not proof of anything.
+            </span>
+          </p>
+        )}
+      </div>
+
+      <DetailGroup title="Who made it and when" aside="XMP" rows={rows} />
+
+      {/* Files placed or pasted in (Photoshop). */}
+      {xmp.ancestors_count > 0 && (
+        <div className="mt-6 border-t border-line pt-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="font-semibold text-bad">
+              Built from {xmp.ancestors_count} other image file{xmp.ancestors_count === 1 ? "" : "s"}
+            </h3>
+            <p className="text-sm text-muted">photoshop:DocumentAncestors</p>
+          </div>
+          <p className="mt-1 max-w-[70ch] text-sm leading-relaxed text-muted">
+            Photoshop recorded these documents as placed or pasted into this image. The added part may be large or
+            as small as a logo.
+          </p>
+          <ul className="mt-2 space-y-1 font-mono text-xs text-ink">
+            {xmp.ancestors.map((id) => (
+              <li key={id} className="break-all">{id}</li>
+            ))}
+          </ul>
+          {xmp.ancestors_count > xmp.ancestors.length && (
+            <p className="mt-1 text-sm text-muted">and {xmp.ancestors_count - xmp.ancestors.length} more</p>
+          )}
+        </div>
+      )}
+
+      {/* The edit history as a timeline. */}
+      {(xmp.history.length > 0 || xmp.photoshop_history) && (
+        <div className="mt-6 border-t border-line pt-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="font-semibold text-ink">Edit history</h3>
+            <p className="text-sm text-muted">
+              {xmp.history_count > xmp.history.length
+                ? `First ${xmp.history.length} of ${xmp.history_count} steps`
+                : `${xmp.history_count} step${xmp.history_count === 1 ? "" : "s"}`}
+            </p>
+          </div>
+          {xmp.history.length > 0 && (
+            <ol className="mt-3 space-y-0 border-l-2 border-line pl-5">
+              {xmp.history.map((event, index) => (
+                <li key={index} className="relative pb-4 last:pb-0">
+                  <span aria-hidden className="absolute -left-[27px] top-1.5 size-3 rounded-full border-2 border-surface bg-iris" />
+                  <p className="text-sm">
+                    <span className="font-semibold capitalize text-ink">{event.action ?? "Step"}</span>
+                    {event.when && <span className="ml-2 font-mono text-xs text-muted">{xmpDate(event.when)}</span>}
+                  </p>
+                  {event.software && <p className="text-sm text-ink">{event.software}</p>}
+                  {(event.changed || event.parameters) && (
+                    <p className="text-xs text-muted">
+                      {[event.parameters, event.changed && `changed ${event.changed === "/" ? "the whole image" : event.changed}`]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+          {xmp.photoshop_history && (
+            <p className="mt-3 break-words rounded-sm bg-paper px-3 py-2 font-mono text-xs text-ink">
+              {xmp.photoshop_history}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* The raw XML, folded away. */}
+      {xmp.packet && (
+        <details className="group mt-6 border-t border-line pt-4">
+          <summary className="flex cursor-pointer list-none items-center gap-2 font-semibold text-ink hover:text-iris">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="transition-transform group-open:rotate-90">
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+            Show raw XMP
+          </summary>
+          <pre className="mt-4 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-sm border border-line bg-paper p-4 font-mono text-xs text-ink">
+            {xmp.packet}
+          </pre>
+        </details>
+      )}
+    </>
+  );
+}
+
 export default function MetadataPanel({ metadata, device: lookup }: { metadata: MetadataResult; device?: DeviceInfo | null }) {
   const tagEntries = Object.entries(metadata.tags);
   const device =
@@ -270,6 +455,7 @@ export default function MetadataPanel({ metadata, device: lookup }: { metadata: 
       {/* The File group needs no EXIF, so it shows in both cases. Placed
           before the key facts when there is no EXIF, after them otherwise. */}
       {!metadata.has_exif && <FileGroup file={metadata.file} />}
+      {!metadata.has_exif && <XmpGroup xmp={metadata.xmp} />}
 
       {metadata.has_exif && (
         <>
@@ -325,6 +511,9 @@ export default function MetadataPanel({ metadata, device: lookup }: { metadata: 
 
           {/* ================= 5. Maker notes ================= */}
           <MakerNotesGroup notes={metadata.maker_notes} />
+
+          {/* ================= 5b. XMP ================= */}
+          <XmpGroup xmp={metadata.xmp} />
 
           {/* ================= 6. All tags ================= */}
           {/* <details> is the browser's own open/close box: keyboard and
