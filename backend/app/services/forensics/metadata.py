@@ -22,6 +22,9 @@ WHY IT MATTERS FOR FORENSICS:
     - The camera model and GPS feed Phase 5 (location) and Phase 6 (device).
     - Times are shown with their time zone (OffsetTime tags, e.g. +05:30)
       when the phone wrote one: "18:42" means little without knowing where.
+    - XMP (from xmp.py) is the second metadata block: editors write their
+      whole save history there, Photoshop lists pasted-in files, and AI
+      tools write an "AI-made" label. Read even when there is no EXIF.
     - The "File" group (from file_structure.py) says how the picture itself
       is stored. A progressive JPEG or a header size that differs from the
       EXIF size hints that something other than the camera saved the file.
@@ -47,6 +50,7 @@ from app.services.forensics.composite import fmt_exposure as _exposure
 from app.services.forensics.composite import fmt_num as _num
 from app.services.forensics.file_structure import FileStructureResult, analyze_file_structure
 from app.services.forensics.maker_notes import MakerNotesResult, analyze_maker_notes
+from app.services.forensics.xmp import XmpResult, analyze_xmp
 
 TOOL = "metadata"
 
@@ -106,6 +110,8 @@ class MetadataResult(BaseModel):
     composite: dict[str, str] = Field(default_factory=dict)
     # The camera maker's private block: signature, decoded values, findings.
     maker_notes: MakerNotesResult = Field(default_factory=MakerNotesResult)
+    # The XMP block: edit history, pasted-in files, AI label, document IDs.
+    xmp: XmpResult = Field(default_factory=XmpResult)
     # Every readable tag, e.g. {"Image Make": "OPPO", "EXIF ISOSpeedRatings": "100"}
     tags: dict[str, str] = Field(default_factory=dict)
     findings: list[Finding] = Field(default_factory=list)
@@ -310,6 +316,9 @@ def analyze_metadata(data: bytes) -> MetadataResult:
 
     result = MetadataResult()
 
+    # 1a. XMP: its own block, so it is read whether or not there is EXIF.
+    result.xmp = analyze_xmp(data)
+
     # 1b. The File group, from the image header (works without EXIF too).
     mime = _sniff_mime(data)
     if mime:
@@ -330,7 +339,7 @@ def analyze_metadata(data: bytes) -> MetadataResult:
     #     size comes from the header, so this can fill even without EXIF.
     result.composite = {name: _clean(value) for name, value in compute_composite(raw, result.file).items()}
 
-    # 3. No EXIF at all.
+    # 3. No EXIF at all (XMP may still have something to say).
     if not result.tags:
         result.findings.append(Finding(
             tool=TOOL,
@@ -342,6 +351,7 @@ def analyze_metadata(data: bytes) -> MetadataResult:
                 "removed on purpose to hide where a photo came from."
             ),
         ))
+        result.findings.extend(result.xmp.findings)
         return result
 
     result.has_exif = True
@@ -449,4 +459,18 @@ def analyze_metadata(data: bytes) -> MetadataResult:
     # Maker notes: wrong brand (edited metadata), missing (re-saved), or present.
     result.findings.extend(result.maker_notes.findings)
 
+    # XMP: edit history, pasted-in files, AI label ...
+    result.findings.extend(_xmp_findings(result))
+
     return result
+
+
+def _xmp_findings(result: MetadataResult) -> list[Finding]:
+    """The XMP findings, without saying the same thing twice: when EXIF
+    already reported an editor in "Software", XMP's "made with <editor>"
+    adds nothing (its edit history, AI label etc. are always kept)."""
+    exif_editor = any(f.title.startswith("Saved by editing software") for f in result.findings)
+    return [
+        f for f in result.xmp.findings
+        if not (exif_editor and f.title.startswith("XMP says it was made with"))
+    ]
