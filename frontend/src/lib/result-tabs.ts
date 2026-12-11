@@ -135,5 +135,7 @@ export const TABS: TabInfo[] = [
 
 /** Which tab shows the findings of a given backend tool. */
 export function tabForTool(tool: string): TabId {
+  // The phone-date check: the phone is shown under Metadata.
+  if (tool === "device") return "metadata";
   return TABS.find((tab) => tab.tool === tool)?.id ?? "overview";
 }

@@ -58,6 +58,7 @@ from app.services.forensics.metadata import analyze_metadata
 from app.services.forensics.noise import analyze_noise
 from app.services.forensics.strings import analyze_strings
 from app.services.forensics.thumbnail import analyze_thumbnail
+from app.services.device.date_check import check_photo_date
 from app.services.scoring import score_findings
 
 # A router is a group of related endpoints. main.py plugs it into the app
@@ -121,9 +122,11 @@ async def _run_tools(data: bytes, file_info: FileInfo) -> AnalysisResult:
     )
     try:
         await _run_forensic_tools(result, data, file_info, run, deadline)
-        # Its answer is a description, not evidence: no Findings, so it
-        # can never change the score.
+        # Its answer is a description, not evidence: it adds no Findings and
+        # never changes the score (the date check below is INFO, 0 points).
         result.device = await device_task
+        # Photo dated before the phone came out? INFO only (an AI date).
+        result.findings.extend(check_photo_date(result.metadata.taken_at, result.device))
     finally:
         # If a tool failed or the time limit hit (503), stop asking Google.
         if not device_task.done():
