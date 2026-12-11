@@ -224,7 +224,7 @@ function VerdictStage() {
 const STEPS: { title: string; text: string; stage: ReactNode }[] = [
   {
     title: "Drop an image",
-    text: "Drag a photo onto the table or choose it from your device. JPEG, PNG, WebP, GIF, TIFF and BMP, up to 25 MB.",
+    text: "Drag a photo onto the table or choose it from your device. JPEG, PNG, WebP, GIF, TIFF, BMP and HEIC (iPhone), up to 25 MB.",
     stage: <DropStage />,
   },
   {

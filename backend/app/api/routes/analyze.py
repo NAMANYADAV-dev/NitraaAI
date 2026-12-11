@@ -39,6 +39,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from app.core.analysis_gate import Deadline, gate
 from app.core.file_validation import read_upload, validate_image
+from app.core.heif import browser_preview
 from app.schemas.analysis import AnalysisResult, FileInfo
 from app.services.device.phone_lookup import lookup_device
 from app.services.forensics.copy_move import analyze_copy_move
@@ -101,6 +102,9 @@ async def _run_tools(data: bytes, file_info: FileInfo) -> AnalysisResult:
 
     # Phase 2 - digest: MD5 / SHA-1 / SHA-256 and the extension check.
     # It needs the cleaned filename and the REAL type from the security gate.
+    # A JPEG copy for the website, only for HEIC / TIFF (core/heif.py).
+    result.preview = await run(browser_preview, data, file_info.mime_type)
+
     result.digest = await run(analyze_digest, data, file_info.filename, file_info.mime_type)
     result.findings.extend(result.digest.findings)
 

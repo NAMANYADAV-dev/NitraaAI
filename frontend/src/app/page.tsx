@@ -18,7 +18,7 @@
  *   This page holds no state of its own.
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import Hero from "@/components/home/Hero";
 import ResultsView from "@/components/results/ResultsView";
@@ -36,6 +36,13 @@ export default function Home() {
   const error = useAnalysisStore((s) => s.error);
   const analyze = useAnalysisStore((s) => s.analyze);
   const reset = useAnalysisStore((s) => s.reset);
+
+  // HEIC (iPhone) and TIFF show only in Safari. While analysing, a picture
+  // the browser cannot draw is swapped for a short note (this remembers
+  // WHICH preview failed, so the next image is tried again). The results
+  // use the server's JPEG copy (result.preview) instead.
+  const [brokenPreview, setBrokenPreview] = useState<string | null>(null);
+  const shownUrl = result?.preview ?? previewUrl;
 
   // Every screen change starts at the top of the page (e.g. after dropping
   // an image half-way down, or pressing "Analyse another image").
@@ -58,8 +65,8 @@ export default function Home() {
         {status === "idle" && <Hero onFile={analyze} />}
 
         {/* ================= RESULTS ================= */}
-        {status === "success" && result && previewUrl && (
-          <ResultsView result={result} previewUrl={previewUrl} onReset={reset} />
+        {status === "success" && result && shownUrl && (
+          <ResultsView result={result} previewUrl={shownUrl} onReset={reset} />
         )}
 
         {/* ================= WORKING / FAILED ================= */}
@@ -89,13 +96,22 @@ export default function Home() {
             {previewUrl && (
               <LightTable>
                 <div className="flex min-h-[22rem] items-center justify-center p-6">
-                  {/* A plain <img> on purpose: a temporary local "blob:" address. */}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={previewUrl}
-                    alt="The image you uploaded"
-                    className={`block max-h-[28rem] w-auto max-w-full ${status === "loading" ? "animate-pulse" : ""}`}
-                  />
+                  {brokenPreview === previewUrl ? (
+                    <p className="max-w-[32ch] text-center text-sm text-muted">
+                      This browser can&rsquo;t show this type of picture (like HEIC). It will appear with the results.
+                    </p>
+                  ) : (
+                    <>
+                      {/* A plain <img> on purpose: a temporary local "blob:" address. */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={previewUrl}
+                        alt="The image you uploaded"
+                        onError={() => setBrokenPreview(previewUrl)}
+                        className={`block max-h-[28rem] w-auto max-w-full ${status === "loading" ? "animate-pulse" : ""}`}
+                      />
+                    </>
+                  )}
                 </div>
               </LightTable>
             )}

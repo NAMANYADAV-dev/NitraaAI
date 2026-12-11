@@ -36,6 +36,10 @@ const ACCEPTED_TYPES = {
   "image/gif": [".gif"],
   "image/tiff": [".tif", ".tiff"],
   "image/bmp": [".bmp"],
+  // iPhone photos. Browsers often give HEIC files no type at all; the
+  // backend checks the real type from the bytes anyway.
+  "image/heic": [".heic", ".hif"],
+  "image/heif": [".heif"],
 };
 
 interface UploadDropzoneProps {

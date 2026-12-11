@@ -75,6 +75,11 @@ class AnalysisResult(BaseModel):
 
     file: FileInfo
 
+    # A JPEG copy of the picture, "data:image/jpeg;base64,...", ONLY for
+    # types most browsers cannot show (HEIC, TIFF). None = the website shows
+    # the uploaded file itself. Pixels only: no metadata in it.
+    preview: str | None = None
+
     # All findings from all tools, in one list. Starts empty; each tool
     # adds its own. `default_factory=list` gives every result a NEW empty
     # list (a shared default list would leak data between results).

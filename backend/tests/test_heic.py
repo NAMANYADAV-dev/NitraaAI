@@ -18,9 +18,11 @@ WHAT IT CHECKS:
     4. digest: .heic/.heif/.hif are right names for HEIC; .jpg is not.
     5. metadata: camera, dates with time zone, GPS and XMP are read.
     6. A whole analysis: 200, the right tools apply, JPEG-only tools say so.
+    7. browser_preview: a clean JPEG copy for HEIC / TIFF, none for JPEG etc.
     Run with:   uv run pytest
 """
 
+import base64
 import io
 from pathlib import Path
 
@@ -30,7 +32,7 @@ from PIL import Image
 
 from app.core import file_validation
 from app.core.config import Settings
-from app.core.heif import heif_exif, sniff_heif
+from app.core.heif import browser_preview, heif_exif, sniff_heif
 from app.core.file_validation import validate_image
 from app.services.forensics.digest import analyze_digest
 from app.services.forensics.metadata import analyze_metadata
@@ -203,3 +205,56 @@ def test_whole_analysis_of_heic(client):
     titles = [f["title"] for f in result["findings"]]
     assert not any("but the file is really" in t for t in titles)
     assert result["verdict"] != "unchecked"
+
+
+# ------------------------------------------------------ 7. browser_preview --
+def decode_preview(url: str) -> Image.Image:
+    assert url.startswith("data:image/jpeg;base64,")
+    return Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[1])))
+
+
+def picture_bytes(fmt: str, size=(300, 200), mode="RGB") -> bytes:
+    buffer = io.BytesIO()
+    Image.new(mode, size, (200, 60, 40) if mode == "RGB" else (200, 60, 40, 0)).save(buffer, format=fmt)
+    return buffer.getvalue()
+
+
+def test_preview_of_heic():
+    preview = decode_preview(browser_preview(HEIC, "image/heic"))
+    assert preview.format == "JPEG"
+    assert preview.size == (640, 480)              # small: kept as it is
+
+
+def test_preview_has_no_metadata():
+    raw = base64.b64decode(browser_preview(HEIC, "image/heic").split(",", 1)[1])
+    assert b"Exif" not in raw and b"iPhone" not in raw and b"xmpmeta" not in raw
+
+
+def test_preview_keeps_the_shape_when_shrunk(monkeypatch):
+    from app.core import heif
+    monkeypatch.setattr(heif, "PREVIEW_MAX_SIDE", 320)
+    preview = decode_preview(browser_preview(HEIC, "image/heic"))
+    assert preview.size == (320, 240)
+
+
+def test_preview_of_tiff_with_transparency():
+    preview = decode_preview(browser_preview(picture_bytes("TIFF", mode="RGBA"), "image/tiff"))
+    assert preview.mode == "RGB"
+    assert preview.getpixel((10, 10)) == pytest.approx((255, 255, 255), abs=3)   # see-through -> white
+
+
+@pytest.mark.parametrize("fmt, mime", [("JPEG", "image/jpeg"), ("PNG", "image/png"), ("WEBP", "image/webp"),
+                                       ("GIF", "image/gif"), ("BMP", "image/bmp")])
+def test_no_preview_for_types_browsers_show(fmt, mime):
+    assert browser_preview(picture_bytes(fmt), mime) is None
+
+
+def test_broken_file_gives_no_preview():
+    assert browser_preview(HEIC[:300], "image/heic") is None
+
+
+def test_analysis_sends_preview_only_when_needed(client, png_bytes):
+    heic = client.post("/api/analyze", files={"file": ("a.heic", HEIC, "image/heic")}).json()
+    png = client.post("/api/analyze", files={"file": ("a.png", png_bytes, "image/png")}).json()
+    assert heic["preview"].startswith("data:image/jpeg;base64,")
+    assert png["preview"] is None

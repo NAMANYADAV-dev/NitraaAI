@@ -653,6 +653,9 @@ export interface DeviceInfo {
 
 export interface AnalysisResult {
   file: FileInfo;
+  /** A JPEG copy ("data:image/jpeg;base64,...") ONLY for types most browsers
+   *  cannot show (HEIC, TIFF). `null` = show the uploaded file itself. */
+  preview: string | null;
   findings: Finding[];
   /** Each tool's full result. `null` = that tool did not run. */
   digest: DigestResult | null;
