@@ -31,10 +31,11 @@ from fastapi import HTTPException, UploadFile
 from PIL import Image
 
 from app.core.config import get_settings
+from app.core.heif import sniff_heif  # importing it also lets Pillow open HEIC
 from app.schemas.analysis import FileInfo
 
 # The only file types we accept. Detected from magic bytes, never from the
-# file name. (HEIC/AVIF need extra plugins, so they come in a later phase.)
+# file name.
 ALLOWED_MIME_TYPES = {
     "image/jpeg",
     "image/png",
@@ -42,6 +43,8 @@ ALLOWED_MIME_TYPES = {
     "image/gif",
     "image/tiff",
     "image/bmp",
+    "image/heic",       # iPhone photos (HEVC inside a HEIF container)
+    "image/heif",       # the same container, other codecs or makers
 }
 
 # We read uploads in small pieces (64 KB) instead of all at once.
@@ -99,10 +102,13 @@ def validate_image(data: bytes, filename: str | None) -> FileInfo:
     # A .exe renamed to photo.jpg is detected here as "application/x-dosexec".
     mime_type = magic.from_buffer(data, mime=True)
     if mime_type not in ALLOWED_MIME_TYPES:
+        # HEIC, when this libmagic does not know it (see sniff_heif).
+        mime_type = sniff_heif(data) or mime_type
+    if mime_type not in ALLOWED_MIME_TYPES:
         raise HTTPException(
             status_code=415,  # 415 = "unsupported media type"
             detail=f"Unsupported file type: {mime_type}. "
-                   "Allowed: JPEG, PNG, WebP, GIF, TIFF, BMP.",
+                   "Allowed: JPEG, PNG, WebP, GIF, TIFF, BMP, HEIC.",
         )
 
     # STEP 4: can Pillow really open it as an image?

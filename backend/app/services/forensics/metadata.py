@@ -43,6 +43,7 @@ from typing import Any
 import exifread
 from pydantic import BaseModel, Field
 
+from app.core.heif import heif_exif
 from app.schemas.finding import Finding, Severity
 from app.services.forensics.composite import compute_composite
 from app.services.forensics.composite import fmt_dms as _dms
@@ -306,10 +307,13 @@ def analyze_metadata(data: bytes) -> MetadataResult:
     #    image (Phase 3 compares that thumbnail separately).
     #    A maker note is the part most likely to be broken, so if reading it
     #    fails we read again without it rather than lose ALL the metadata.
+    #    HEIC: exifread's own HEIC reader misses some files' EXIF, so it is
+    #    given the EXIF block itself (plain TIFF bytes, see core/heif.py).
+    source = heif_exif(data) or data
     raw: dict[str, Any] = {}
     for details in (True, False):
         try:
-            raw = exifread.process_file(io.BytesIO(data), details=details, extract_thumbnail=False)
+            raw = exifread.process_file(io.BytesIO(source), details=details, extract_thumbnail=False)
             break
         except Exception:
             raw = {}  # a broken or hostile EXIF block: try the simpler read, then give up

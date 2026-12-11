@@ -44,6 +44,8 @@ EXPECTED_EXTENSIONS: dict[str, set[str]] = {
     "image/gif": {"gif"},
     "image/tiff": {"tif", "tiff"},
     "image/bmp": {"bmp", "dib"},
+    "image/heic": {"heic", "heif", "hif"},
+    "image/heif": {"heif", "heic", "hif"},
 }
 
 

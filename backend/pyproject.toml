@@ -59,6 +59,11 @@ dependencies = [
     # (Gemini, Nominatim, Wikipedia, NVD). Also used by the tests.
     "httpx>=0.27",
 
+    # pi-heif: lets Pillow open HEIC/HEIF photos (the iPhone's default
+    # format). The DECODE-ONLY build of pillow-heif: its bundled libheif and
+    # libde265 are LGPL, and it leaves out the GPL x265 encoder we never need.
+    "pi-heif>=1.4",
+
     # slowapi: kept ONLY because it installs `limits`, which our own rate
     # limiter (app/core/rate_limit.py) uses. slowapi's middleware is not used:
     # it stopped seeing FastAPI's included routes and limited nothing. Swap
