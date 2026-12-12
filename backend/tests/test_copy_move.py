@@ -28,11 +28,12 @@ import io
 from functools import lru_cache
 
 import numpy as np
-from PIL import Image
+import pytest
+from PIL import Image, ImageDraw, ImageFont
 
 from app.schemas.analysis import Verdict
 from app.schemas.finding import Severity
-from app.services.forensics.copy_move import analyze_copy_move
+from app.services.forensics.copy_move import CopyMoveResult, analyze_copy_move
 from app.services.scoring import score_findings
 
 TWICE = "Part of the image appears twice"
@@ -213,3 +214,39 @@ def test_api_returns_the_copy_move_result(client):
     assert len(body["copy_move"]["clones"]) == 1
     assert any(f["tool"] == "copy-move" and f["severity"] == "high" for f in body["findings"])
     assert body["verdict"] == "manipulated"
+
+
+# ------------------------------------------------ drawn graphics (text) --
+def drawn_sign(fmt: str = "JPEG", quality: int = 90) -> CopyMoveResult:
+    """A flat drawing like the one that once got a HIGH finding: sky, a
+    building, and a road sign whose letters repeat ("GOLDEN TEMPLE ROAD":
+    E, L and O appear more than once, pixel-identical)."""
+    picture = Image.new("RGB", (1200, 800), (90, 150, 210))
+    draw = ImageDraw.Draw(picture)
+    draw.rectangle([0, 560, 1200, 800], fill=(120, 110, 100))
+    draw.rectangle([380, 250, 820, 560], fill=(214, 176, 60))
+    draw.ellipse([500, 130, 700, 330], fill=(230, 190, 70))
+    draw.rectangle([250, 600, 950, 700], fill=(20, 90, 40))
+    draw.text((290, 620), "GOLDEN TEMPLE ROAD", fill="white", font=ImageFont.load_default(size=56))
+    buffer = io.BytesIO()
+    picture.save(buffer, fmt, **({"quality": quality} if fmt == "JPEG" else {}))
+    return analyze_copy_move(buffer.getvalue())
+
+
+@pytest.mark.parametrize("fmt, quality", [("JPEG", 95), ("JPEG", 75), ("PNG", 0)])
+def test_repeated_letters_are_low_not_high(fmt, quality):
+    result = drawn_sign(fmt, quality)
+    assert result.clones, "the repeated letters should still be seen"
+    assert all(c.graphic and c.flat_share > 0.3 for c in result.clones)
+    assert {f.severity for f in result.findings} == {Severity.LOW}
+    assert all(f.title.startswith("A shape repeats in a drawn graphic") for f in result.findings)
+    assert "copied digit" in result.findings[0].detail
+    assert score_findings(result.findings).verdict != Verdict.MANIPULATED
+
+
+@pytest.mark.parametrize("fmt, quality", [("JPEG", 90), ("JPEG", 50), ("PNG", 90)])
+def test_real_clones_are_not_mistaken_for_graphics(fmt, quality):
+    clone = cloned(fmt, quality).clones[0]
+    assert clone.flat_share < 0.01           # camera-like grain everywhere
+    assert clone.graphic is False
+    assert cloned(fmt, quality).findings[0].severity == Severity.HIGH

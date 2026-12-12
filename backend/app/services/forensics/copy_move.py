@@ -41,6 +41,15 @@ AVOIDING FALSE ALARMS:
       clone, each block has essentially ONE twin. So a shift whose blocks
       mostly also match at other shifts is set aside as a pattern.
     - The matching blocks must form one solid area, not scattered dots.
+    - Computer-drawn pictures (text, logos, icons, charts, screenshots)
+      repeat shapes by design: every "E" in a sign is pixel-identical. In
+      such areas many pixels are PERFECTLY flat (their 3 x 3 neighbourhood
+      changes by GRAPHIC_RANGE or less), which camera photos never are:
+      sensor grain is everywhere. Measured: 47-69 % flat for drawn text
+      (JPEG 75-95, PNG), 0-0.1 % for photo texture (even JPEG 50). A twin
+      whose area is over GRAPHIC_SHARE flat is reported as LOW "A shape
+      repeats in a drawn graphic", not HIGH: a copied digit in a
+      screenshot is still worth a look, but repeated letters are normal.
 
 LIMITS:
     Finds copies moved without turning or resizing (the usual clone-stamp
@@ -76,6 +85,8 @@ PATTERN_SHARE = 0.5     # this share of a shift's blocks also match at other shi
 MIN_SOLID = 0.6         # the largest solid group must hold this share of the matches
 MAX_CLONES = 2
 MAX_SHIFTS_CHECKED = 20 # only the strongest shifts are looked at (patterns make hundreds)
+GRAPHIC_RANGE = 2       # a pixel whose 3 x 3 neighbourhood varies this little is "perfectly flat"
+GRAPHIC_SHARE = 0.3     # twins whose area is more flat than this: a drawn graphic (LOW)
 PREVIEW_MAX_SIDE = 900
 
 
@@ -90,6 +101,8 @@ class ClonePair(BaseModel):
     shift_y: int
     area_share: float     # share of the photo each copy covers
     matches: int          # matching blocks behind it
+    flat_share: float = 0.0   # share of perfectly flat pixels in both copies
+    graphic: bool = False     # computer-drawn (text, logo, icon): LOW, not HIGH
 
 
 class CopyMoveResult(BaseModel):
@@ -207,6 +220,15 @@ def _largest_solid_group(points: np.ndarray) -> np.ndarray:
     return np.array(best, dtype=int) * STEP
 
 
+def _flat_map(grey: np.ndarray) -> np.ndarray:
+    """True where a pixel's 3 x 3 neighbourhood varies by GRAPHIC_RANGE or
+    less: drawn graphics have many such pixels, camera photos almost none."""
+    h, w = grey.shape
+    padded = np.pad(grey, 1, mode="edge")
+    window = np.stack([padded[dy : dy + h, dx : dx + w] for dy in range(3) for dx in range(3)])
+    return (window.max(axis=0) - window.min(axis=0)) <= GRAPHIC_RANGE
+
+
 def _preview(grey: np.ndarray, regions: list[tuple[np.ndarray, np.ndarray]]) -> str:
     """Faded grey photo with copy A in saffron and copy B in teal."""
     base = (grey * 0.55 + 255 * 0.3).clip(0, 255)
@@ -262,6 +284,7 @@ def analyze_copy_move(data: bytes) -> CopyMoveResult:
     )
 
     clones: list[tuple[ClonePair, np.ndarray, np.ndarray]] = []
+    flat_map: np.ndarray | None = None      # made only when a twin is found
     if len(shifts):
         _, first, counts = np.unique(_shift_code(shifts, w), return_index=True, return_counts=True)
         unique = shifts[first]
@@ -302,8 +325,14 @@ def analyze_copy_move(data: bytes) -> CopyMoveResult:
             a_centre = solid.mean(axis=0) + BLOCK / 2
             b_centre = a_centre + (dy, dx)
             covered = np.zeros((h, w), dtype=bool)
+            both_copies = np.zeros((h, w), dtype=bool)
             for y, x in solid:
                 covered[y : y + BLOCK, x : x + BLOCK] = True
+                both_copies[y : y + BLOCK, x : x + BLOCK] = True
+                both_copies[y + dy : y + dy + BLOCK, x + dx : x + dx + BLOCK] = True
+            if flat_map is None:
+                flat_map = _flat_map(grey)          # the unblurred grey: blur would hide grain
+            flat_share = float(flat_map[both_copies].mean())
             clones.append((
                 ClonePair(
                     a_x=round(float(a_centre[1] / w), 4), a_y=round(float(a_centre[0] / h), 4),
@@ -311,6 +340,8 @@ def analyze_copy_move(data: bytes) -> CopyMoveResult:
                     shift_x=round(dx / scale), shift_y=round(dy / scale),
                     area_share=round(float(covered.mean()), 4),
                     matches=int(len(solid)),
+                    flat_share=round(flat_share, 3),
+                    graphic=flat_share > GRAPHIC_SHARE,
                 ),
                 solid,
                 solid + np.array([dy, dx]),
@@ -324,11 +355,18 @@ def analyze_copy_move(data: bytes) -> CopyMoveResult:
 
     # ---- Findings ----
     for number, clone in enumerate(result.clones, start=1):
+        suffix = f" ({number})" if len(result.clones) > 1 else ""
         result.findings.append(Finding(
             tool=TOOL,
-            severity=Severity.HIGH,
-            title="Part of the image appears twice" + (f" ({number})" if len(result.clones) > 1 else ""),
+            severity=Severity.LOW if clone.graphic else Severity.HIGH,
+            title=("A shape repeats in a drawn graphic" if clone.graphic else "Part of the image appears twice") + suffix,
             detail=(
+                f"A shape has an exact twin {abs(clone.shift_x)} px across and {abs(clone.shift_y)} px down from it, "
+                f"in an area that is {round(clone.flat_share * 100)} % perfectly flat: drawn by a computer (text, a "
+                "logo, an icon or a screenshot), where letters and shapes repeat by design. Usually harmless, but in "
+                "a screenshot of a bill or a chat, check that a copied digit or word did not replace another one. "
+                "Both copies are coloured in the Copy-move tab."
+                if clone.graphic else
                 f"An area of the photo has an exact twin {abs(clone.shift_x)} px across and {abs(clone.shift_y)} px "
                 "down from it. Real scenes almost never repeat pixel for pixel, so one of the two was most likely "
                 "copied over the other, often to hide or duplicate something. Both copies are coloured in the "
@@ -340,6 +378,7 @@ def analyze_copy_move(data: bytes) -> CopyMoveResult:
                 "shift": {"x": clone.shift_x, "y": clone.shift_y},
                 "area_share": clone.area_share,
                 "matching_blocks": clone.matches,
+                "flat_share": clone.flat_share,
             },
         ))
     if not result.clones:

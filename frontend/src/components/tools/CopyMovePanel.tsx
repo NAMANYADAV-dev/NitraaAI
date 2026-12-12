@@ -45,7 +45,8 @@ export default function CopyMovePanel({ result }: { result: AnalysisResult }) {
   }
 
   // Marker numbers = position of each clone finding in the full findings list.
-  // The backend writes one HIGH finding per clone, in the same order as `clones`.
+  // The backend writes one finding per clone (HIGH, or LOW for a drawn
+  // graphic), in the same order as `clones`.
   const tagged = result.findings
     .map((finding, index) => ({ finding, number: index + 1 }))
     .filter(({ finding }) => finding.tool === "copy-move" && finding.evidence?.marker);
@@ -53,8 +54,18 @@ export default function CopyMovePanel({ result }: { result: AnalysisResult }) {
   // The tool's own summary when nothing was copied.
   const summary = copyMove.findings.find((f) => f.severity === "info");
 
+  // Every twin is in computer-drawn text or shapes: repeats by design.
+  const onlyGraphic = rows.length > 0 && rows.every(({ clone }) => clone.graphic);
+
   const answer =
-    rows.length > 0
+    onlyGraphic
+      ? {
+          tone: "border-warn/40 bg-warn/5",
+          colour: "text-warn",
+          title: rows.length === 1 ? "A shape repeats in a drawn graphic" : `${rows.length} shapes repeat in a drawn graphic`,
+          text: "The twins sit in computer-drawn areas (text, a logo, icons or a screenshot), where letters and shapes repeat by design, so this is usually harmless. In a screenshot of a bill or a chat, check that a copied digit or word did not replace another one.",
+        }
+      : rows.length > 0
       ? {
           tone: "border-bad/40 bg-bad/5",
           colour: "text-bad",

@@ -336,6 +336,10 @@ export interface ClonePair {
   area_share: number;
   /** Matching 16 x 16 blocks behind it (more = stronger evidence). */
   matches: number;
+  /** Share of perfectly flat pixels in both copies. */
+  flat_share?: number;
+  /** Computer-drawn (text, logo, icon): reported LOW, not HIGH. */
+  graphic?: boolean;
 }
 
 /** Phase 3 copy-move tool <-> backend/app/services/forensics/copy_move.py. */
