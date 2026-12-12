@@ -72,6 +72,23 @@ def no_internet_place_photos(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_internet_virustotal(monkeypatch):
+    """No test may reach the real VirusTotal, even with a real key in
+    backend/.env: calls go to a fake that answers 503, unless a test puts
+    its own fake in `virustotal._transport`. Kept answers and the route's
+    limits start empty."""
+    from app.api.routes import virustotal as route
+    from app.services.security import virustotal
+
+    virustotal.clear_cache()
+    monkeypatch.setattr(virustotal, "_transport", httpx.MockTransport(lambda _request: httpx.Response(503)))
+    for limiter in (route.visitor_limiter, route.site_minute_limiter, route.site_daily_limiter):
+        limiter.reset()
+    yield
+    virustotal.clear_cache()
+
+
+@pytest.fixture(autouse=True)
 def no_real_ocr(monkeypatch):
     """Every upload now runs OCR. If Tesseract is installed on this PC, each
     API test would spend seconds reading text, and results would depend on

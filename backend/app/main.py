@@ -25,7 +25,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image
 
-from app.api.routes import analyze, place_guess
+from app.api.routes import analyze, place_guess, virustotal
 from app.core.client_ip import client_key
 from app.core.config import get_settings
 from app.core.errors import SafeErrorMiddleware, validation_error_handler
@@ -129,6 +129,8 @@ async def add_security_headers(request: Request, call_next):
 app.include_router(analyze.router, prefix="/api")
 # "Ask AI where this is" (Gemini), only on the user's click: /api/place-guess
 app.include_router(place_guess.router, prefix="/api")
+# "Check on VirusTotal" (only the SHA-256, only on the user's click): /api/virustotal
+app.include_router(virustotal.router, prefix="/api")
 
 
 @app.get("/health", tags=["system"])  # not rate-limited (core/rate_limit.py FREE_PATHS)

@@ -187,6 +187,14 @@ class Settings(BaseSettings):
     # host's secret settings on the live server (Hugging Face: Space ->
     # Settings -> "Secrets"). Never in the frontend, never in NEXT_PUBLIC_.
     virustotal_api_key: SecretStr = SecretStr("")
+    # "Check on VirusTotal" (Hashes tab, services/security/virustotal.py):
+    # only the SHA-256 is sent, only on the visitor's click. The FREE
+    # VirusTotal API allows 4 requests a minute and 500 a day per key and
+    # must not be used commercially, so the whole site stays inside that.
+    virustotal_enabled: bool = True
+    virustotal_rate_limit: str = "4/minute"          # per visitor
+    virustotal_site_minute_limit: str = "4/minute"   # whole site
+    virustotal_site_daily_limit: str = "500/day"     # whole site
     nvd_api_key: SecretStr = SecretStr("")
 
     # ---- Helper values (computed from the settings above) ----------------

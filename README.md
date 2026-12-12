@@ -153,6 +153,8 @@ Both work without any copying while developing locally, because the defaults poi
 
 **The AI features need a free Gemini key** from [Google AI Studio](https://aistudio.google.com/apikey). Put it in `backend/.env` as `GEMINI_API_KEY=...`. Without a key, the AI button is hidden and the phone lookup is skipped; every other check works.
 
+**The "Check on VirusTotal" button needs a free VirusTotal key**: make an account at [virustotal.com](https://www.virustotal.com/), copy the API key from your profile, and put it in `backend/.env` as `VIRUSTOTAL_API_KEY=...`. Only the file's SHA-256 is sent, and only when a visitor presses the button. The free (public) API allows 4 lookups a minute and 500 a day and must not be used in commercial products; the server keeps the whole site inside those limits and remembers each answer for an hour. Without a key, the button explains that the check is not set up.
+
 Secret keys go **only** in `backend/.env` (git ignores it) and in your host's secret settings. Never put them in a `NEXT_PUBLIC_` variable, because those are visible to every visitor.
 
 ## Tests and checks

@@ -19,7 +19,7 @@
  *   error handling changes, we fix it here once.
  */
 
-import type { AnalysisResult, ApiError, PlaceGuess } from "@/types/api";
+import type { AnalysisResult, ApiError, PlaceGuess, VirusTotalResult } from "@/types/api";
 
 /**
  * Backend address. Read from the environment setting NEXT_PUBLIC_API_URL
@@ -154,4 +154,55 @@ export async function askWhereThisIs(file: File, ocrLines: string[], signal?: Ab
     throw new ApiRequestError(await readErrorMessage(response), response.status);
   }
   return (await response.json()) as PlaceGuess;
+}
+
+/**
+ * Can this server run "Check on VirusTotal"? (GET /api/virustotal/available)
+ * Any problem = false: the button then explains that it is not set up.
+ */
+export async function isVirusTotalAvailable(signal?: AbortSignal): Promise<boolean> {
+  try {
+    const response = await fetch(`${API_URL}/api/virustotal/available`, { signal });
+    if (!response.ok) return false;
+    const body = (await response.json()) as { available?: unknown };
+    return body.available === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ask VirusTotal about this file (POST /api/virustotal). ONLY call this
+ * after the user pressed the button. Sends ONLY the SHA-256 (never the
+ * file): the privacy page promises this.
+ *
+ * @throws ApiRequestError  on network problems or any non-2xx reply (429 =
+ *                          our own limits); VirusTotal's problems come back
+ *                          as a normal result with a status instead
+ */
+export async function checkOnVirusTotal(sha256: string, signal?: AbortSignal): Promise<VirusTotalResult> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/virustotal`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sha256 }),
+      signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw new ApiRequestError("Could not reach the analysis server. Check that it is running and try again.");
+  }
+  if (!response.ok) {
+    if (response.status === 429) {
+      try {
+        const body = (await response.json()) as Partial<ApiError>;
+        if (typeof body.detail === "string") throw new ApiRequestError(body.detail, 429);
+      } catch (err) {
+        if (err instanceof ApiRequestError) throw err;
+      }
+    }
+    throw new ApiRequestError(await readErrorMessage(response), response.status);
+  }
+  return (await response.json()) as VirusTotalResult;
 }

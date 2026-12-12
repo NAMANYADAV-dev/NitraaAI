@@ -76,6 +76,30 @@ export interface DigestResult {
   findings: Finding[];
 }
 
+/** "Check on VirusTotal" <-> backend/app/services/security/virustotal.py. */
+export interface VirusTotalResult {
+  status: "found" | "not_found" | "disabled" | "bad_key" | "limit" | "unavailable";
+  sha256: string;
+  /** Antivirus programs that call the file malicious / suspicious / ... */
+  malicious: number;
+  suspicious: number;
+  harmless: number;
+  undetected: number;
+  /** Programs that gave an answer (the four above together). */
+  engines: number;
+  /** e.g. "JPEG", "Win32 EXE" (untrusted text from VirusTotal). */
+  type_description: string;
+  /** ISO dates. */
+  first_seen: string | null;
+  last_analysis: string | null;
+  /** VirusTotal's page for the file ("" when there is none). */
+  report_url: string;
+  /** One plain sentence to show. */
+  message: string;
+  /** Answered from the server's 1-hour memory. */
+  cached: boolean;
+}
+
 /** 16 hex characters each; stay almost equal for resized or re-saved copies. */
 export interface PerceptualHashes {
   phash: string;

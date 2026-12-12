@@ -17,6 +17,7 @@ import { useState } from "react";
 import type { AnalysisResult } from "@/types/api";
 
 import { HowToRead, NotApplicable, Stat, ToolPanel } from "./PanelParts";
+import VirusTotalCheck from "./VirusTotalCheck";
 
 function HashRow({ name, value, note }: { name: string; value: string; note: string }) {
   const [copied, setCopied] = useState(false);
@@ -66,6 +67,8 @@ export default function HashesPanel({ result }: { result: AnalysisResult }) {
         <HashRow name="SHA-1" value={digest.sha1} note="For lookups only" />
         <HashRow name="MD5" value={digest.md5} note="For lookups only" />
       </div>
+
+      <VirusTotalCheck sha256={digest.sha256} />
 
       {digest.perceptual && (
         <>
