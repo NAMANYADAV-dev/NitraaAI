@@ -22,6 +22,7 @@ export type TabId =
   | "jpeg"
   | "ghosts"
   | "histogram"
+  | "colours"
   | "gradient"
   | "pca"
   | "strings"
@@ -109,6 +110,9 @@ export const TABS: TabInfo[] = [
     tool: "histogram",
     notApplicable: (r) => (r.histogram?.applicable ? null : "The image is too small or could not be read for the histogram."),
   },
+  // Views made in the browser (level sweep, channels, HSV): no backend
+  // tool, no findings, always available.
+  { id: "colours", label: "Colours", tool: null },
   {
     id: "gradient",
     label: "Gradient",

@@ -48,6 +48,7 @@ import HiddenPixelsPanel from "@/components/tools/HiddenPixelsPanel";
 import StegoPanel from "@/components/tools/StegoPanel";
 import JpegPanel from "@/components/tools/JpegPanel";
 import LocationPanel from "@/components/tools/LocationPanel";
+import ColoursPanel, { type StageCompare } from "@/components/tools/ColoursPanel";
 import MetadataPanel from "@/components/tools/MetadataPanel";
 import NoisePanel from "@/components/tools/NoisePanel";
 import OverviewPanel from "@/components/tools/OverviewPanel";
@@ -78,6 +79,8 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
   // Magnifier on/off, zoom and contrast boost: kept here so they stay the
   // same when you switch tabs (the image stage is rebuilt per tab).
   const [magnifier, setMagnifier] = useState<MagnifierSettings>(DEFAULT_MAGNIFIER);
+  // The Colours tab's current view (made in the browser by ColoursPanel).
+  const [colourView, setColourView] = useState<StageCompare | null>(null);
   // PCA component on the slider. Kept here so the panel's buttons and the
   // slider stay in step. Opens on 2: edits show best there.
   const [pcaChoice, setPcaChoice] = useState(2);
@@ -179,6 +182,7 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
           alt: `${result.stego.planes[0].channel} bit 0 of every pixel: white = 1, black = 0`,
         }
       : null,
+    colours: colourView,
     hidden: result.hidden_pixels?.pixel_map
       ? {
           src: result.hidden_pixels.pixel_map,
@@ -203,6 +207,7 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
     jpeg: <JpegPanel result={result} />,
     ghosts: <JpegGhostPanel result={result} />,
     histogram: <HistogramPanel result={result} />,
+    colours: <ColoursPanel previewUrl={previewUrl} onCompare={setColourView} />,
     gradient: <GradientPanel result={result} />,
     pca: <PcaPanel result={result} chosen={pcaComponent?.number ?? 2} onChoose={setPcaChoice} />,
     strings: <StringsPanel result={result} />,
