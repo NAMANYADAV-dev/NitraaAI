@@ -680,6 +680,26 @@ export interface PlacePhotos {
   source: string;
 }
 
+/** POST /api/place-summary: Wikipedia about the AI-guessed place (wikipedia.py). */
+export interface PlaceSummary {
+  status: "found" | "none" | "unavailable" | "disabled" | "skipped";
+  title: string | null;
+  summary: string | null;
+  /** https://en.wikipedia.org/wiki/... (checked by the server). */
+  page_url: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  /** From the AI's estimated position to Wikipedia's position for the article. */
+  distance_km: number | null;
+  /** distance_km over 50 km: probably an article about another place. */
+  far_from_guess: boolean;
+  query: string | null;
+  note: string;
+  source: string;
+  license: string;
+  license_url: string;
+}
+
 export interface PlaceGuess {
   /** found / unknown (AI could not tell) / busy (free limit used up) /
    *  blocked (Google's safety filter) / unavailable / disabled */

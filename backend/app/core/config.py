@@ -182,6 +182,12 @@ class Settings(BaseSettings):
     # Photo searches per visitor (POST /api/place-photos).
     place_photos_rate_limit: str = "10/minute"
 
+    # ---- Wikipedia summary of the AI-guessed place (location/wikipedia.py)
+    # Uses the same WIKIMEDIA_CONTACT; only the guessed name + city are sent.
+    wikipedia_enabled: bool = True
+    wikipedia_api_url: str = "https://en.wikipedia.org/w/api.php"
+    place_summary_rate_limit: str = "10/minute"
+
     # ---- Optional site-owner API keys -----------------------------------
     # Empty = not configured. Features that need a key check for this.
     # SecretStr, like the Gemini key: hidden when printed or logged.

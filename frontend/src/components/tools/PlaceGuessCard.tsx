@@ -40,6 +40,7 @@ import { ApiRequestError, askWhereThisIs, isPlaceGuessAvailable } from "@/lib/ap
 import { useAnalysisStore } from "@/store/analysis-store";
 
 import PlacePhotos from "./PlacePhotos";
+import PlaceSummary from "./PlaceSummary";
 import type { AnalysisResult, PlaceGuess } from "@/types/api";
 
 const GpsMap = dynamic(() => import("./GpsMap"), {
@@ -301,7 +302,8 @@ function Answer({ guess }: { guess: PlaceGuess }) {
         </p>
       )}
 
-      {/* Free photos of the named place, to compare (only the guess is sent). */}
+      {/* Wikipedia about the named place, then free photos of it (only the guess is sent). */}
+      <PlaceSummary guess={guess} />
       <PlacePhotos guess={guess} />
 
       <p className="mt-4 text-xs leading-relaxed text-muted">

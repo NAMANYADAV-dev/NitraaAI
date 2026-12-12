@@ -76,6 +76,20 @@ def no_internet_place_photos(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_internet_wikipedia(monkeypatch):
+    """No test may reach the real Wikipedia: calls get 503, kept answers start empty."""
+    from app.api.routes import place_summary as place_summary_route
+    from app.services.location import wikipedia
+
+    wikipedia.clear_cache()
+    place_summary_route.visitor_limiter.reset()
+    monkeypatch.setattr(wikipedia, "_transport", httpx.MockTransport(lambda _request: httpx.Response(503)))
+    yield
+    wikipedia.clear_cache()
+    place_summary_route.visitor_limiter.reset()
+
+
+@pytest.fixture(autouse=True)
 def no_internet_virustotal(monkeypatch):
     """No test may reach the real VirusTotal, even with a real key in
     backend/.env: calls go to a fake that answers 503, unless a test puts
