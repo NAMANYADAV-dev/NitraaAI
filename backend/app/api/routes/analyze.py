@@ -56,6 +56,7 @@ from app.services.location.nominatim import lookup_address
 from app.services.location.ocr import analyze_ocr
 from app.services.forensics.metadata import analyze_metadata
 from app.services.forensics.noise import analyze_noise
+from app.services.forensics.stego import analyze_stego
 from app.services.forensics.strings import analyze_strings
 from app.services.forensics.thumbnail import analyze_thumbnail
 from app.services.device.date_check import check_photo_date
@@ -175,6 +176,12 @@ async def _run_forensic_tools(result: AnalysisResult, data: bytes, file_info: Fi
     # Does nothing for JPEGs, which have no transparency.
     result.hidden_pixels = await run(analyze_hidden_pixels, data)
     result.findings.extend(result.hidden_pixels.findings)
+
+    # Phase 4 - stego: data hidden in the lowest bits of the pixels (bit
+    # planes, chi-square, RS analysis). Lossless 8-bit files only; for JPEG
+    # and palette images it only draws the bit planes and says why.
+    result.stego = await run(analyze_stego, data)
+    result.findings.extend(result.stego.findings)
 
     # Phase 3 - thumbnail: the small preview the camera stored in EXIF,
     # compared with the picture. A mismatch shows the photo before an edit.

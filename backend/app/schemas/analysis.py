@@ -40,6 +40,7 @@ from app.services.location.exif_gps import GpsResult
 from app.services.location.ocr import OcrResult
 from app.services.forensics.metadata import MetadataResult
 from app.services.forensics.noise import NoiseResult
+from app.services.forensics.stego import StegoResult
 from app.services.forensics.strings import StringsResult
 from app.services.forensics.thumbnail import ThumbnailResult
 
@@ -111,6 +112,7 @@ class AnalysisResult(BaseModel):
 
     # Phase 2: content hidden under fully transparent pixels (+ revealed image).
     hidden_pixels: HiddenPixelsResult | None = None
+    stego: StegoResult | None = None             # data in the lowest bits
 
     # Phase 3: does the small preview stored in EXIF match the picture?
     thumbnail: ThumbnailResult | None = None

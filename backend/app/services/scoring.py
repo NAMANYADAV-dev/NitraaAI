@@ -75,7 +75,7 @@ EDITING_TOOLS = {
     "metadata", "ela", "jpeg-quality", "thumbnail", "noise", "copy-move", "jpeg-ghost", "histogram", "gps",
 }
 # Tools whose findings are about HIDING data or code in the file.
-HIDING_TOOLS = {"strings", "hidden-pixels"}
+HIDING_TOOLS = {"strings", "hidden-pixels", "stego"}
 
 # Findings that are true but say nothing about tampering (title starts with).
 NOT_EVIDENCE = (
