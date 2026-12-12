@@ -25,7 +25,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image
 
-from app.api.routes import analyze, place_guess, virustotal
+from app.api.routes import analyze, compare, place_guess, virustotal
 from app.core.client_ip import client_key
 from app.core.config import get_settings
 from app.core.errors import SafeErrorMiddleware, validation_error_handler
@@ -127,6 +127,8 @@ async def add_security_headers(request: Request, call_next):
 # Plug in the endpoint groups. Each router lives in app/api/routes/.
 # prefix="/api" makes analyze.py's "/analyze" become "/api/analyze".
 app.include_router(analyze.router, prefix="/api")
+# Compare two images (both checked like any upload; nothing sent out): /api/compare
+app.include_router(compare.router, prefix="/api")
 # "Ask AI where this is" (Gemini), only on the user's click: /api/place-guess
 app.include_router(place_guess.router, prefix="/api")
 # "Check on VirusTotal" (only the SHA-256, only on the user's click): /api/virustotal

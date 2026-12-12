@@ -49,6 +49,9 @@ import StegoPanel from "@/components/tools/StegoPanel";
 import JpegPanel from "@/components/tools/JpegPanel";
 import LocationPanel from "@/components/tools/LocationPanel";
 import ColoursPanel, { type StageCompare } from "@/components/tools/ColoursPanel";
+import ComparePanel, { type CompareView } from "@/components/tools/ComparePanel";
+import { useAnalysisStore } from "@/store/analysis-store";
+import type { CompareResult } from "@/types/api";
 import MetadataPanel from "@/components/tools/MetadataPanel";
 import NoisePanel from "@/components/tools/NoisePanel";
 import OverviewPanel from "@/components/tools/OverviewPanel";
@@ -81,6 +84,10 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
   const [magnifier, setMagnifier] = useState<MagnifierSettings>(DEFAULT_MAGNIFIER);
   // The Colours tab's current view (made in the browser by ColoursPanel).
   const [colourView, setColourView] = useState<StageCompare | null>(null);
+  // The Compare tab: the uploaded file, the answer and what to show above.
+  const uploadedFile = useAnalysisStore((s) => s.file);
+  const [comparison, setComparison] = useState<CompareResult | null>(null);
+  const [compareView, setCompareView] = useState<CompareView>("difference");
   // PCA component on the slider. Kept here so the panel's buttons and the
   // slider stay in step. Opens on 2: edits show best there.
   const [pcaChoice, setPcaChoice] = useState(2);
@@ -134,7 +141,10 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
           h: line.box[3],
           active: highlighted === index,
         }))
-      : [];
+      : active === "compare" && comparison
+        ? // The changed areas found by the Compare tab.
+          comparison.areas.map((area, index) => ({ key: `change-${index}`, ...area }))
+        : [];
 
   // Second image for the compare slider, when the tab has one.
   const thumb = result.thumbnail;
@@ -183,6 +193,15 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
         }
       : null,
     colours: colourView,
+    compare: !comparison?.second_image
+      ? null
+      : compareView === "difference" && comparison.difference_image
+        ? {
+            src: comparison.difference_image,
+            label: "Differences",
+            alt: "This image faded to grey, with the parts that differ from the second image in saffron",
+          }
+        : { src: comparison.second_image, label: "Second image", alt: "The second image, scaled to this one's size" },
     hidden: result.hidden_pixels?.pixel_map
       ? {
           src: result.hidden_pixels.pixel_map,
@@ -208,6 +227,15 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
     ghosts: <JpegGhostPanel result={result} />,
     histogram: <HistogramPanel result={result} />,
     colours: <ColoursPanel previewUrl={previewUrl} onCompare={setColourView} />,
+    compare: (
+      <ComparePanel
+        file={uploadedFile}
+        result={comparison}
+        onResult={setComparison}
+        view={compareView}
+        onView={setCompareView}
+      />
+    ),
     gradient: <GradientPanel result={result} />,
     pca: <PcaPanel result={result} chosen={pcaComponent?.number ?? 2} onChoose={setPcaChoice} />,
     strings: <StringsPanel result={result} />,

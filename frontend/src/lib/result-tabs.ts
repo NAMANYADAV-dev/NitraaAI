@@ -15,6 +15,7 @@ export type TabId =
   | "location"
   | "text"
   | "search"
+  | "compare"
   | "thumbnail"
   | "ela"
   | "noise"
@@ -59,6 +60,8 @@ export const TABS: TabInfo[] = [
   },
   // Reverse image search: no backend tool, no findings, always available.
   { id: "search", label: "Web search", tool: null },
+  // Compare with a second image the user uploads: no findings, always there.
+  { id: "compare", label: "Compare", tool: null },
   {
     id: "thumbnail",
     label: "Thumbnail",

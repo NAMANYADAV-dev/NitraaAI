@@ -107,6 +107,53 @@ export interface PerceptualHashes {
   ahash: string;
 }
 
+/** What the existing tools say about one of two compared files (compare.py). */
+export interface ImageFacts {
+  width: number | null;
+  height: number | null;
+  format: string | null;
+  size_bytes: number;
+  sha256: string;
+  jpeg_quality: number | null;
+  camera: string | null;
+  taken_at: string | null;
+  software: string | null;
+}
+
+/** A changed area, as fractions (0-1) of the first picture. */
+export interface ChangedArea {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** POST /api/compare: two images compared. */
+export interface CompareResult {
+  identical_files: boolean;
+  first: ImageFacts;
+  second: ImageFacts;
+  first_hashes: PerceptualHashes | null;
+  second_hashes: PerceptualHashes | null;
+  phash_distance: number | null;
+  dhash_distance: number | null;
+  ahash_distance: number | null;
+  relation: "identical" | "same" | "similar" | "different" | "unknown";
+  summary: string;
+  same_shape: boolean;
+  /** Share changed beyond saving noise; null = not compared pixel by pixel. */
+  changed_share: number | null;
+  matching_share: number | null;
+  areas: ChangedArea[];
+  /** The second picture scaled to the first's shape (JPEG data URL). */
+  second_image: string | null;
+  /** Faded first picture with the changes in saffron (PNG data URL). */
+  difference_image: string | null;
+  work_width: number;
+  work_height: number;
+  note: string;
+}
+
 /** A position in decimal degrees. latitude + = north, longitude + = east. */
 export interface GpsPosition {
   latitude: number;

@@ -19,7 +19,7 @@
  *   error handling changes, we fix it here once.
  */
 
-import type { AnalysisResult, ApiError, PlaceGuess, VirusTotalResult } from "@/types/api";
+import type { AnalysisResult, ApiError, CompareResult, PlaceGuess, VirusTotalResult } from "@/types/api";
 
 /**
  * Backend address. Read from the environment setting NEXT_PUBLIC_API_URL
@@ -205,4 +205,26 @@ export async function checkOnVirusTotal(sha256: string, signal?: AbortSignal): P
     throw new ApiRequestError(await readErrorMessage(response), response.status);
   }
   return (await response.json()) as VirusTotalResult;
+}
+
+/**
+ * Compare two images (POST /api/compare). Both are checked by the server like
+ * any upload; nothing is sent anywhere else.
+ *
+ * @throws ApiRequestError  on network problems or any non-2xx reply
+ */
+export async function compareImages(first: File, second: File, signal?: AbortSignal): Promise<CompareResult> {
+  const form = new FormData();
+  form.append("first", first);
+  form.append("second", second);
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/compare`, { method: "POST", body: form, signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw new ApiRequestError("Could not reach the analysis server. Check that it is running and try again.");
+  }
+  if (!response.ok) throw new ApiRequestError(await readErrorMessage(response), response.status);
+  return (await response.json()) as CompareResult;
 }
