@@ -17,6 +17,10 @@
  *     - phone lookup (automatic)   backend/app/services/device/phone_lookup.py (only
  *                                  camera make + model TEXT, no picture; answers
  *                                  kept in memory 7 days per model; daily limit)
+ *     - VirusTotal check (button)  backend/app/services/security/virustotal.py (only
+ *                                  the SHA-256 text, never the file; off until
+ *                                  pressed; answers kept in memory 1 hour per hash)
+ *                                  and its button in HashesPanel.tsx
  *     - Web search tab             components/tools/WebSearchPanel.tsx (clean copy
  *                                  made in the browser; the buttons only open
  *                                  outside sites, NetraAI sends them nothing)
@@ -39,7 +43,7 @@ export const metadata: Metadata = {
   description: "What happens to your photo on NetraAI: analysed in memory, never saved, nothing sold or tracked.",
 };
 
-const LAST_UPDATED = "10 December 2026";
+const LAST_UPDATED = "12 December 2026";
 
 const SUMMARY = [
   "Your photo is analysed in our server's memory and then thrown away. It is never written to disk or a database.",
@@ -49,6 +53,7 @@ const SUMMARY = [
   "The map loads from OpenStreetMap only when you press “Show map”.",
   "Your photo goes to Google's Gemini AI only if you press “Ask AI where this is”, and then only a smaller copy with its hidden data removed.",
   "If the photo names the phone or camera that took it, only that name (for example “OPPO CPH1809”) is sent to Gemini to find when it came out. Never the photo.",
+  "If you press “Check on VirusTotal”, only the file's fingerprint (its SHA-256, 64 letters and digits) is sent to VirusTotal. Never the photo.",
 ];
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
@@ -178,6 +183,32 @@ export default function PrivacyPage() {
           <p>
             The answer comes from the AI&rsquo;s own knowledge, <strong>not checked online</strong>, so it can be out
             of date, especially for new phones. It never changes the risk score.
+          </p>
+        </Section>
+
+        <Section id="virustotal" title="If you press “Check on VirusTotal”">
+          <p>
+            The Hashes tab has a button that asks <Outside href="https://www.virustotal.com/">VirusTotal</Outside>, a
+            service owned by Google that collects antivirus results, whether it already knows this exact file, for
+            example as malware hidden in an image. <strong>It is off until you press it</strong>, and nothing goes to
+            VirusTotal before that.
+          </p>
+          <p>
+            When you press it, our server sends <strong>only the file&rsquo;s SHA-256 fingerprint</strong>: 64 letters
+            and digits calculated from the file. <strong>It never sends the photo</strong>, its name, its GPS position
+            or anything about you, and the photo cannot be rebuilt from the fingerprint. VirusTotal sees the request
+            coming from our server, not from you. It answers only whether it has seen a file with that fingerprint and
+            what antivirus programs said about it. VirusTotal may keep a record of the lookup under its own terms and
+            privacy policy, which you can find on its website.
+          </p>
+          <p>
+            So the same file is not asked twice, our server remembers each fingerprint&rsquo;s answer{" "}
+            <strong>in memory for at most one hour</strong>. This is not linked to you, and it is gone when the server
+            restarts.
+          </p>
+          <p>
+            <strong>&ldquo;Not known to VirusTotal&rdquo; is normal for a personal photo</strong>: it only means nobody
+            has uploaded that exact file there. It is not a sign that the file is safe or unsafe.
           </p>
         </Section>
 
