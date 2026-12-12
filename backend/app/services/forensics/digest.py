@@ -20,6 +20,10 @@ WHAT A HASH IS:
     tools and databases still use them, so we show them for lookups.
     SHA-256 is the one to trust.
 
+    It also adds three PERCEPTUAL fingerprints (perceptual_hash.py) made
+    from what the picture looks like: they stay almost the same for a
+    resized or re-saved copy, where every byte hash changes.
+
 THE EXTENSION CHECK:
     The security gate already found the REAL type from the file's first
     bytes. Here we compare it with the extension in the name the user gave.
@@ -33,6 +37,7 @@ import hashlib
 from pydantic import BaseModel, Field
 
 from app.schemas.finding import Finding, Severity
+from app.services.forensics.perceptual_hash import PerceptualHashes, perceptual_hashes
 
 TOOL = "digest"
 
@@ -60,6 +65,9 @@ class DigestResult(BaseModel):
     extension: str | None = None
     # True when the extension fits the real type (None = no extension to check).
     extension_matches: bool | None = None
+    # "Looks the same" fingerprints of the picture (pHash, dHash, aHash):
+    # stay almost equal for resized or re-saved copies. None = unreadable.
+    perceptual: PerceptualHashes | None = None
     findings: list[Finding] = Field(default_factory=list)
 
 
@@ -89,6 +97,7 @@ def analyze_digest(data: bytes, filename: str, mime_type: str) -> DigestResult:
         size_bytes=len(data),
         extension=ext,
         extension_matches=matches,
+        perceptual=perceptual_hashes(data),
     )
 
     if matches is False:

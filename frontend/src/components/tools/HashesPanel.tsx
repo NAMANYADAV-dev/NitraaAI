@@ -5,6 +5,8 @@
  * WHAT IT DOES:
  *   Shows MD5, SHA-1 and SHA-256 with a Copy button each (for evidence notes
  *   or looking the file up elsewhere), plus the size and the extension check.
+ *   Then the picture's "looks the same" fingerprints (pHash, dHash, aHash),
+ *   which stay almost equal for a resized or re-saved copy.
  *
  * WHY "use client": copying uses the browser clipboard, and the button shows
  *   "Copied" for a moment.
@@ -65,6 +67,21 @@ export default function HashesPanel({ result }: { result: AnalysisResult }) {
         <HashRow name="MD5" value={digest.md5} note="For lookups only" />
       </div>
 
+      {digest.perceptual && (
+        <>
+          <h3 className="mt-8 font-display text-base font-bold">Picture fingerprints</h3>
+          <p className="mt-1 text-sm text-muted">
+            Made from what the picture looks like, not its bytes, so a resized, re-saved or forwarded copy keeps
+            (almost) the same value.
+          </p>
+          <div className="mt-3 border-b border-line">
+            <HashRow name="pHash" value={digest.perceptual.phash} note="Most robust" />
+            <HashRow name="dHash" value={digest.perceptual.dhash} note="Follows shading" />
+            <HashRow name="aHash" value={digest.perceptual.ahash} note="Simplest" />
+          </div>
+        </>
+      )}
+
       <dl className="mt-6 grid grid-cols-3 gap-x-8">
         <Stat label="File size" value={`${digest.size_bytes.toLocaleString()} bytes`} />
         <Stat label="Real type" value={result.file.mime_type} />
@@ -81,8 +98,16 @@ export default function HashesPanel({ result }: { result: AnalysisResult }) {
       </dl>
 
       <HowToRead>
-        Record the SHA-256 in your notes to prove later that you examined this exact file. MD5 and SHA-1 are old
-        and can be forged on purpose, but many databases still use them, so they are shown for searching.
+        <p>
+          Record the SHA-256 in your notes to prove later that you examined this exact file. MD5 and SHA-1 are old
+          and can be forged on purpose, but many databases still use them, so they are shown for searching.
+        </p>
+        <p className="mt-2">
+          To tell whether two files show <strong className="text-ink">the same picture</strong>, compare their pHash:
+          count the hex digits&rsquo; bits that differ. 0&ndash;5 = the same picture (re-saved, resized, slightly
+          recoloured), 6&ndash;12 = probably the same with small edits, more = different pictures. A crop, a turn or a
+          mirror image also changes it a lot. The values are the same as the common <code>imagehash</code> tool gives.
+        </p>
       </HowToRead>
     </ToolPanel>
   );

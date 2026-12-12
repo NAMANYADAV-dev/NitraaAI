@@ -71,7 +71,16 @@ export interface DigestResult {
   extension: string | null;
   /** Does the extension fit the real type? `null` = nothing to check. */
   extension_matches: boolean | null;
+  /** "Looks the same" fingerprints of the picture. `null` = unreadable. */
+  perceptual?: PerceptualHashes | null;
   findings: Finding[];
+}
+
+/** 16 hex characters each; stay almost equal for resized or re-saved copies. */
+export interface PerceptualHashes {
+  phash: string;
+  dhash: string;
+  ahash: string;
 }
 
 /** A position in decimal degrees. latitude + = north, longitude + = east. */
