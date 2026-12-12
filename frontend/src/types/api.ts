@@ -656,6 +656,30 @@ export interface OcrResult {
  * (POST /api/place-guess). ALWAYS an AI guess, never a fact. All texts come
  * from the AI: untrusted, shown as plain text only.
  */
+/** One photo of an AI-guessed place, from Wikimedia Commons (place_photos.py). */
+export interface PlacePhoto {
+  title: string;
+  /** https://upload.wikimedia.org/... or thumb.wikimedia.org (checked by the server). */
+  thumb_url: string;
+  thumb_width: number | null;
+  thumb_height: number | null;
+  /** The file's page on commons.wikimedia.org. */
+  page_url: string;
+  author: string | null;
+  license: string | null;
+  license_url: string | null;
+}
+
+/** POST /api/place-photos. */
+export interface PlacePhotos {
+  status: "found" | "none" | "unavailable" | "disabled" | "skipped";
+  photos: PlacePhoto[];
+  searched_by: "position" | "name" | null;
+  query: string | null;
+  note: string;
+  source: string;
+}
+
 export interface PlaceGuess {
   /** found / unknown (AI could not tell) / busy (free limit used up) /
    *  blocked (Google's safety filter) / unavailable / disabled */

@@ -25,7 +25,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image
 
-from app.api.routes import analyze, compare, place_guess, virustotal
+from app.api.routes import analyze, compare, place_guess, place_photos, virustotal
 from app.core.client_ip import client_key
 from app.core.config import get_settings
 from app.core.errors import SafeErrorMiddleware, validation_error_handler
@@ -131,6 +131,8 @@ app.include_router(analyze.router, prefix="/api")
 app.include_router(compare.router, prefix="/api")
 # "Ask AI where this is" (Gemini), only on the user's click: /api/place-guess
 app.include_router(place_guess.router, prefix="/api")
+# Wikimedia photos of the AI-guessed place (only the guess is sent): /api/place-photos
+app.include_router(place_photos.router, prefix="/api")
 # "Check on VirusTotal" (only the SHA-256, only on the user's click): /api/virustotal
 app.include_router(virustotal.router, prefix="/api")
 

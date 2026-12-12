@@ -11,7 +11,9 @@
  *                  (NEXT_PUBLIC_API_URL). Stolen data has nowhere to go.
  *     img-src      pictures from: the site itself, "blob:" (your own upload,
  *                  shown from memory), "data:" (the result pictures the
- *                  backend sends inside its reply), OpenStreetMap map tiles.
+ *                  backend sends inside its reply), OpenStreetMap map tiles,
+ *                  and Wikimedia Commons thumbnails (photos of an AI-guessed
+ *                  place; the privacy page says so).
  *     script-src   scripts only from our own site. 'unsafe-inline' is
  *                  needed because Next.js puts small start-up scripts in the
  *                  page; removing it would need a fresh "nonce" on every
@@ -53,13 +55,15 @@ function backendOrigin(): string {
 }
 
 const OSM_TILES = "https://tile.openstreetmap.org";
+// Wikimedia's two image hosts (big originals get thumbnails from thumb.*).
+const WIKIMEDIA_THUMBS = "https://upload.wikimedia.org https://thumb.wikimedia.org";
 
 const contentSecurityPolicy = [
   "default-src 'self'",
   // 'unsafe-eval' only while developing: React uses it for better error pages.
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' blob: data: ${OSM_TILES}`,
+  `img-src 'self' blob: data: ${OSM_TILES} ${WIKIMEDIA_THUMBS}`,
   "font-src 'self'",
   // ws: only while developing: the live-reload connection of `npm run dev`.
   `connect-src 'self' ${backendOrigin()}${isDev ? " ws://localhost:* ws://127.0.0.1:*" : ""}`,

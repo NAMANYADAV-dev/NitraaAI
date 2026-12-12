@@ -19,7 +19,7 @@
  *   error handling changes, we fix it here once.
  */
 
-import type { AnalysisResult, ApiError, CompareResult, PlaceGuess, VirusTotalResult } from "@/types/api";
+import type { AnalysisResult, ApiError, CompareResult, PlaceGuess, PlacePhotos, VirusTotalResult } from "@/types/api";
 
 /**
  * Backend address. Read from the environment setting NEXT_PUBLIC_API_URL
@@ -227,4 +227,33 @@ export async function compareImages(first: File, second: File, signal?: AbortSig
   }
   if (!response.ok) throw new ApiRequestError(await readErrorMessage(response), response.status);
   return (await response.json()) as CompareResult;
+}
+
+/**
+ * Photos of an AI-guessed place from Wikimedia Commons (POST /api/place-photos).
+ * Sends ONLY the guess's place name, city and estimated position.
+ * Never throws: problems come back as status "unavailable".
+ */
+export async function findPlacePhotos(
+  guess: { place_name: string | null; city: string | null; latitude: number | null; longitude: number | null },
+  signal?: AbortSignal,
+): Promise<PlacePhotos> {
+  const failed: PlacePhotos = { status: "unavailable", photos: [], searched_by: null, query: null, note: "", source: "Wikimedia Commons" };
+  try {
+    const response = await fetch(`${API_URL}/api/place-photos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        place_name: guess.place_name?.slice(0, 200) ?? null,
+        city: guess.city?.slice(0, 200) ?? null,
+        latitude: guess.latitude,
+        longitude: guess.longitude,
+      }),
+      signal,
+    });
+    return response.ok ? ((await response.json()) as PlacePhotos) : failed;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    return failed;
+  }
 }

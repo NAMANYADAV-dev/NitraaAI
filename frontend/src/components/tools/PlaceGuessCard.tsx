@@ -38,6 +38,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { ApiRequestError, askWhereThisIs, isPlaceGuessAvailable } from "@/lib/api-client";
 import { useAnalysisStore } from "@/store/analysis-store";
+
+import PlacePhotos from "./PlacePhotos";
 import type { AnalysisResult, PlaceGuess } from "@/types/api";
 
 const GpsMap = dynamic(() => import("./GpsMap"), {
@@ -298,6 +300,9 @@ function Answer({ guess }: { guess: PlaceGuess }) {
           </a>
         </p>
       )}
+
+      {/* Free photos of the named place, to compare (only the guess is sent). */}
+      <PlacePhotos guess={guess} />
 
       <p className="mt-4 text-xs leading-relaxed text-muted">
         <strong className="text-ink">This is a guess by AI, not a fact.</strong> It can be wrong or name the wrong

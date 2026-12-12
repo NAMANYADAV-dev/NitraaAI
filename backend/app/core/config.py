@@ -179,6 +179,8 @@ class Settings(BaseSettings):
     # blocks requests without it).
     wikimedia_contact: str = ""
     wikimedia_api_url: str = "https://commons.wikimedia.org/w/api.php"
+    # Photo searches per visitor (POST /api/place-photos).
+    place_photos_rate_limit: str = "10/minute"
 
     # ---- Optional site-owner API keys -----------------------------------
     # Empty = not configured. Features that need a key check for this.

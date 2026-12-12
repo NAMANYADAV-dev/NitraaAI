@@ -14,6 +14,12 @@
  *     - "Ask AI where this is"     backend/app/services/location/gemini.py (what is
  *                                  sent, metadata stripped, nothing kept) and its
  *                                  button in LocationPanel.tsx (off until pressed)
+ *     - place photos (after a guess) backend/app/services/location/place_photos.py
+ *                                  (only the AI's guessed place name / its
+ *                                  estimated position rounded to ~100 m; answers
+ *                                  kept in memory 1 day) and PlacePhotos.tsx
+ *                                  (thumbnails load from upload.wikimedia.org
+ *                                  and thumb.wikimedia.org)
  *     - phone lookup (automatic)   backend/app/services/device/phone_lookup.py (only
  *                                  camera make + model TEXT, no picture; answers
  *                                  kept in memory 7 days per model; daily limit)
@@ -52,6 +58,7 @@ const SUMMARY = [
   "If the photo has a GPS position, only that position, rounded to about 100 m, is sent to OpenStreetMap to find the address.",
   "The map loads from OpenStreetMap only when you press “Show map”.",
   "Your photo goes to Google's Gemini AI only if you press “Ask AI where this is”, and then only a smaller copy with its hidden data removed.",
+  "After an AI place guess, only the guessed place's name or estimated position goes to Wikimedia Commons for photos of that place. Your browser then loads those photos from Wikimedia.",
   "If the photo names the phone or camera that took it, only that name (for example “OPPO CPH1809”) is sent to Gemini to find when it came out. Never the photo.",
   "If you press “Check on VirusTotal”, only the file's fingerprint (its SHA-256, 64 letters and digits) is sent to VirusTotal. Never the photo.",
 ];
@@ -162,6 +169,29 @@ export default function PrivacyPage() {
           <p>
             The answer is <strong>an AI guess, not a fact</strong>. It can be wrong or name a place that does not
             exist, especially for ordinary streets. It never changes the risk score on its own.
+          </p>
+        </Section>
+
+        <Section id="place-photos" title="Photos of the guessed place">
+          <p>
+            When the AI has guessed a place, NetraAI shows a few photos of that place from{" "}
+            <Outside href="https://commons.wikimedia.org/">Wikimedia Commons</Outside>, the free media library
+            behind Wikipedia, so you can compare them with your picture. They show the place the AI named, not where
+            your photo was taken.
+          </p>
+          <p>
+            To find them, our server sends Wikimedia <strong>only the AI&rsquo;s guess</strong>: the place name and
+            city, or the position the AI estimated, rounded to about 100&nbsp;m.{" "}
+            <strong>Never your photo, its GPS position, its file name or anything about you.</strong> Wikimedia sees
+            the request coming from our server, which identifies itself with a link to NetraAI&rsquo;s public code, as
+            Wikimedia asks. Our server keeps each search&rsquo;s answer (the photo links) in memory for one day, so
+            the same place is not looked up twice.
+          </p>
+          <p>
+            <strong>Your browser then loads the small photos straight from Wikimedia</strong>{" "}
+            (upload.wikimedia.org or thumb.wikimedia.org), so Wikimedia sees your IP address, as when you visit any website. Their{" "}
+            <Outside href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy">privacy policy</Outside>{" "}
+            applies to that. Each photo shows its author and licence, and links to its page on Wikimedia Commons.
           </p>
         </Section>
 

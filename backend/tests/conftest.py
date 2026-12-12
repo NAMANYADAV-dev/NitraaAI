@@ -65,10 +65,14 @@ def no_internet_device_lookup(monkeypatch):
 def no_internet_place_photos(monkeypatch):
     """No test may reach the real Wikimedia Commons: calls go to a fake that
     answers 503, and kept answers start empty."""
+    from app.api.routes import place_photos as place_photos_route
+
     place_photos.clear_cache()
+    place_photos_route.visitor_limiter.reset()
     monkeypatch.setattr(place_photos, "_transport", httpx.MockTransport(lambda _request: httpx.Response(503)))
     yield
     place_photos.clear_cache()
+    place_photos_route.visitor_limiter.reset()
 
 
 @pytest.fixture(autouse=True)
