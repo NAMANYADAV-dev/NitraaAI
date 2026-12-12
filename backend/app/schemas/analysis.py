@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 from app.schemas.finding import Finding
 from app.services.device.phone_lookup import DeviceInfo
 from app.services.forensics.copy_move import CopyMoveResult
+from app.services.forensics.service_traces import ServiceTracesResult
 from app.services.forensics.digest import DigestResult
 from app.services.forensics.ela import ElaResult
 from app.services.forensics.hidden_pixels import HiddenPixelsResult
@@ -98,6 +99,9 @@ class AnalysisResult(BaseModel):
     # Phase 2: estimated JPEG quality and the raw compression tables.
     # (Present for every image; `is_jpeg` is False for PNG, WebP, ...)
     jpeg_quality: JpegQualityResult | None = None
+
+    # Which app the photo passed through (WhatsApp, Facebook, Telegram ...).
+    service: ServiceTracesResult | None = None
 
     # Phase 2: Error Level Analysis (ELA picture + hotspots with markers).
     ela: ElaResult | None = None

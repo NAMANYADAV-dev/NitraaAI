@@ -651,6 +651,22 @@ export interface DeviceInfo {
   is_ai_answer: boolean;
 }
 
+export interface ServiceClue {
+  service: string;
+  kind: string;
+  /** "strong" names the app; "weak" only fits a pattern. */
+  strength: "strong" | "weak";
+  text: string;
+}
+
+export interface ServiceTracesResult {
+  service: string | null;
+  possible: string[];
+  saved_on: string | null;
+  clues: ServiceClue[];
+  findings: Finding[];
+}
+
 export interface AnalysisResult {
   file: FileInfo;
   /** A JPEG copy ("data:image/jpeg;base64,...") ONLY for types most browsers
@@ -661,6 +677,8 @@ export interface AnalysisResult {
   digest: DigestResult | null;
   metadata: MetadataResult | null;
   jpeg_quality: JpegQualityResult | null;
+  /** Which app the photo passed through (WhatsApp, Facebook, Telegram ...). */
+  service: ServiceTracesResult | null;
   ela: ElaResult | null;
   strings: StringsResult | null;
   hidden_pixels: HiddenPixelsResult | null;

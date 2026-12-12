@@ -59,6 +59,7 @@ from app.services.forensics.noise import analyze_noise
 from app.services.forensics.strings import analyze_strings
 from app.services.forensics.thumbnail import analyze_thumbnail
 from app.services.device.date_check import check_photo_date
+from app.services.forensics.service_traces import analyze_service_traces
 from app.services.scoring import score_findings
 
 # A router is a group of related endpoints. main.py plugs it into the app
@@ -149,6 +150,14 @@ async def _run_forensic_tools(result: AnalysisResult, data: bytes, file_info: Fi
     # saved. (ELA, the next tool, will use this estimate.)
     result.jpeg_quality = await run(analyze_jpeg_quality, data)
     result.findings.extend(result.jpeg_quality.findings)
+
+    # Service traces: did it pass through WhatsApp, Facebook, Telegram ...?
+    # (file name, Meta's "FBMD" note, app sizes). INFO only, never scores.
+    result.service = await run(
+        analyze_service_traces, data, file_info.filename, file_info.width, file_info.height,
+        result.metadata.has_exif, result.jpeg_quality.is_jpeg,
+    )
+    result.findings.extend(result.service.findings)
 
     # Phase 2 - ELA: re-save at quality 90 and look for areas that change
     # differently. Its hotspot findings carry a `marker`, which places the
