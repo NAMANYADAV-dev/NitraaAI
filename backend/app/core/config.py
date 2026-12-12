@@ -161,9 +161,11 @@ class Settings(BaseSettings):
     # the limits below (place_guess_*, device_lookup_daily_limit) also cap
     # the bill. SecretStr: hidden when printed or logged.
     openai_api_key: SecretStr = SecretStr("")
-    # A model that reads images and gives JSON answers. OpenAI renames
-    # models: set OPENAI_MODEL to the new name when it does.
-    openai_model: str = "gpt-5.4-mini"
+    # A model that reads images and gives JSON answers. gpt-5.6-luna: OpenAI's
+    # cheapest current tier ($0.20 / $1.20 per 1M tokens, checked 2026-12-12),
+    # chosen by the owner; gpt-5.4-mini may recognise more landmarks at ~4x
+    # the price. OpenAI renames models: set OPENAI_MODEL when it does.
+    openai_model: str = "gpt-5.6-luna"
     # false = never send anything to any AI (Gemini or OpenAI), even with a key.
     place_detection_enabled: bool = True
     # Extra limits for "Ask AI where this is" (api/routes/place_guess.py), on

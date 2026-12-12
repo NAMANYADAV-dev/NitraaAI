@@ -68,7 +68,7 @@ class FakeOpenAI:
 
 
 def use(monkeypatch, *, openai_key=OPENAI_KEY, gemini_key=GEMINI_KEY, **change) -> None:
-    settings = Settings(**{"openai_api_key": openai_key, "openai_model": "gpt-5.4-mini", "gemini_api_key": gemini_key,
+    settings = Settings(**{"openai_api_key": openai_key, "openai_model": "gpt-5.6-luna", "gemini_api_key": gemini_key,
                            "gemini_model": "gemini-3.5-flash-lite", "place_detection_enabled": True,
                            "device_lookup_enabled": True, **change})
     for module in (openai_chat, gemini, phone_lookup):
@@ -135,7 +135,7 @@ def test_availability_names_openai(client, fake):
 def test_guess_through_openai(fake):
     result = guess(["GOLDEN TEMPLE ROAD"])
     assert result.status == "found" and result.place_name == "Golden Temple"
-    assert result.source == "OpenAI" and result.model == "gpt-5.4-mini"
+    assert result.source == "OpenAI" and result.model == "gpt-5.6-luna"
     assert (result.latitude, result.longitude) == (31.62, 74.8765)
     assert result.sent_width == 1280 and result.sent_text_lines == 1
 
@@ -147,7 +147,7 @@ def test_what_is_sent_to_openai(fake):
     assert sent.headers["authorization"] == f"Bearer {OPENAI_KEY}"
     body = fake.body()
     assert OPENAI_KEY not in sent.content.decode()                   # the key only in the header
-    assert body["model"] == "gpt-5.4-mini" and body["store"] is False
+    assert body["model"] == "gpt-5.6-luna" and body["store"] is False
     assert body["response_format"]["json_schema"]["strict"] is True
     assert body["response_format"]["json_schema"]["schema"] == gemini.ANSWER_SCHEMA
     assert body["reasoning_effort"] == "low"
