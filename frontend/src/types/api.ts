@@ -801,6 +801,38 @@ export interface JpegCommentResult {
   findings: Finding[];
 }
 
+/** One recorded step in the Content Credentials (c2pa_check.py). */
+export interface C2paAction {
+  /** Plain words, e.g. "cropped". */
+  action: string;
+  /** e.g. "c2pa.cropped". */
+  code: string;
+  software: string;
+  when: string;
+}
+
+/** Content Credentials (C2PA): the signed record of who made the image. */
+export interface C2paResult {
+  present: boolean;
+  status: "none" | "valid" | "invalid" | "remote" | "unreadable";
+  /** Who the certificate says signed it. NOT checked against a trust list. */
+  signer: string;
+  signer_org: string;
+  signed_at: string;
+  generator: string;
+  title: string;
+  source_type: string;
+  source_words: string;
+  ai: boolean;
+  actions: C2paAction[];
+  ingredients: string[];
+  manifests: number;
+  failures: string[];
+  failure_codes: string[];
+  remote_host: string;
+  findings: Finding[];
+}
+
 export interface AnalysisResult {
   file: FileInfo;
   /** A JPEG copy ("data:image/jpeg;base64,...") ONLY for types most browsers
@@ -813,6 +845,8 @@ export interface AnalysisResult {
   jpeg_quality: JpegQualityResult | null;
   /** Which app the photo passed through (WhatsApp, Facebook, Telegram ...). */
   service: ServiceTracesResult | null;
+  /** Phase 4: Content Credentials (C2PA). Optional: older servers lack it. */
+  c2pa?: C2paResult | null;
   ela: ElaResult | null;
   strings: StringsResult | null;
   hidden_pixels: HiddenPixelsResult | null;

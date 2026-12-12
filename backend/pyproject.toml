@@ -84,6 +84,16 @@ dependencies = [
     # grid of pixel numbers, so ELA (and later noise, clone and PCA checks)
     # compare millions of pixels in one step instead of one by one.
     "numpy>=2.0",
+
+    # ---- Phase 4: security ----
+
+    # c2pa-python: the official C2PA library (MIT / Apache-2.0, from the
+    # Content Authenticity Initiative). Reads and VERIFIES "Content
+    # Credentials": the signed record Adobe, Google, Samsung, OpenAI and
+    # others put in images (who made it, AI or camera, edits). Every network
+    # fetch it could do (remote manifests, certificate checks) is switched
+    # off in services/security/c2pa_check.py.
+    "c2pa-python>=0.39",
 ]
 
 # Libraries needed only while DEVELOPING (not on the live server).

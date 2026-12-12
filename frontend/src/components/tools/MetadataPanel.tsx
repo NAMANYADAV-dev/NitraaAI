@@ -41,6 +41,7 @@
 import type { ReactNode } from "react";
 
 import type {
+  C2paResult,
   DeviceInfo,
   FileStructureResult,
   IccResult,
@@ -51,6 +52,8 @@ import type {
   ServiceTracesResult,
   XmpResult,
 } from "@/types/api";
+
+import ContentCredentialsBox from "./ContentCredentialsBox";
 
 /** One row of the key facts: a label and its value (or "Not recorded"),
  *  and anything extra to show under the value. */
@@ -595,10 +598,12 @@ export default function MetadataPanel({
   metadata,
   device: lookup,
   service,
+  c2pa,
 }: {
   metadata: MetadataResult;
   device?: DeviceInfo | null;
   service?: ServiceTracesResult | null;
+  c2pa?: C2paResult | null;
 }) {
   const tagEntries = Object.entries(metadata.tags);
   const device =
@@ -624,6 +629,9 @@ export default function MetadataPanel({
 
       {/* Which app it passed through, first: it explains missing metadata. */}
       <ServiceBox service={service} />
+
+      {/* Content Credentials: signed, so shown before the unsigned metadata. */}
+      <ContentCredentialsBox c2pa={c2pa} />
 
       {/* The File group needs no EXIF, so it shows in both cases. Placed
           before the key facts when there is no EXIF, after them otherwise. */}

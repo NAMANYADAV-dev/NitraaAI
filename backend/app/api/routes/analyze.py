@@ -57,6 +57,7 @@ from app.services.location.ocr import analyze_ocr
 from app.services.forensics.metadata import analyze_metadata
 from app.services.forensics.noise import analyze_noise
 from app.services.forensics.stego import analyze_stego
+from app.services.security.c2pa_check import analyze_c2pa
 from app.services.forensics.strings import analyze_strings
 from app.services.forensics.thumbnail import analyze_thumbnail
 from app.services.device.date_check import check_photo_date
@@ -159,6 +160,12 @@ async def _run_forensic_tools(result: AnalysisResult, data: bytes, file_info: Fi
         result.metadata.has_exif, result.jpeg_quality.is_jpeg,
     )
     result.findings.extend(result.service.findings)
+
+    # Phase 4 - Content Credentials (C2PA): the signed record of who made the
+    # image (camera, app, AI) and what was done to it; verified here. Never
+    # fetches anything from the internet, whatever the file points to.
+    result.c2pa = await run(analyze_c2pa, data, file_info.mime_type, result.metadata.xmp.ai_source)
+    result.findings.extend(result.c2pa.findings)
 
     # Phase 2 - ELA: re-save at quality 90 and look for areas that change
     # differently. Its hotspot findings carry a `marker`, which places the

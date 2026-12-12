@@ -41,6 +41,7 @@ from app.services.location.ocr import OcrResult
 from app.services.forensics.metadata import MetadataResult
 from app.services.forensics.noise import NoiseResult
 from app.services.forensics.stego import StegoResult
+from app.services.security.c2pa_check import C2paResult
 from app.services.forensics.strings import StringsResult
 from app.services.forensics.thumbnail import ThumbnailResult
 
@@ -103,6 +104,9 @@ class AnalysisResult(BaseModel):
 
     # Which app the photo passed through (WhatsApp, Facebook, Telegram ...).
     service: ServiceTracesResult | None = None
+
+    # Phase 4: Content Credentials (C2PA), read and verified.
+    c2pa: C2paResult | None = None
 
     # Phase 2: Error Level Analysis (ELA picture + hotspots with markers).
     ela: ElaResult | None = None
