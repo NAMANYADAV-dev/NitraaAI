@@ -278,6 +278,18 @@ export interface TrailerResult {
 }
 
 /** Phase 2 strings tool <-> backend/app/services/forensics/strings.py. */
+/** A file or encoded payload found inside a metadata block. */
+export interface HiddenPayload {
+  /** "ZIP archive (or Office / JAR file)", "script or commands" ... */
+  kind: string;
+  /** "file inside metadata" or "base64 inside metadata". */
+  how: string;
+  offset: number;
+  size: number;
+  /** First readable characters, for scripts. */
+  preview: string;
+}
+
 export interface StringsResult {
   /** How many were found before the 300 cap. */
   total_found: number;
@@ -287,6 +299,8 @@ export interface StringsResult {
   emails: string[];
   /** Text that looks like program code or shell commands. */
   code_like: FoundString[];
+  /** Files or base64 payloads hidden inside the metadata blocks. */
+  hidden_payloads: HiddenPayload[];
   /** Bytes after the image's end marker (never shown by viewers). */
   bytes_after_end: number;
   /** What those bytes are. `null` when there is nothing after the end. */

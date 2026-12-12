@@ -44,6 +44,7 @@ import struct
 from pydantic import BaseModel, Field
 
 from app.schemas.finding import Finding, Severity
+from app.services.forensics.payload_scan import HiddenPayload, scan_payloads
 from app.services.forensics.trailer import TrailerResult, read_trailer
 
 TOOL = "strings"
@@ -81,6 +82,9 @@ CODE_PATTERNS = (
     "system(", "exec(", "powershell", "cmd.exe", "/bin/sh", "/bin/bash",
     "document.cookie", "javascript:", "onerror=", "fromcharcode",
     "subprocess", "import os", "wget http", "curl http",
+    # Added with the payload scan: more PHP, browser and Windows tricks.
+    "<?=", "assert(", "preg_replace(", "<iframe", "onload=", "invoke-expression",
+    "frombase64string", "certutil -decode", "nc -e ", "/dev/tcp/",
 )
 
 
@@ -100,6 +104,8 @@ class StringsResult(BaseModel):
     urls: list[str] = Field(default_factory=list)       # unusual web addresses only
     emails: list[str] = Field(default_factory=list)
     code_like: list[FoundString] = Field(default_factory=list)
+    # Files or base64-encoded payloads inside the metadata (payload_scan.py).
+    hidden_payloads: list[HiddenPayload] = Field(default_factory=list)
     bytes_after_end: int = 0             # size of data after the image's end marker
     # What those bytes are (embedded JPEG, motion video, Samsung block ...).
     # None when there is nothing after the end.
@@ -192,6 +198,10 @@ def analyze_strings(data: bytes, mime_type: str) -> StringsResult:
         regions, image_end = [(0, len(data))], None  # odd structure: scan everything
     structured = mime_type in ("image/jpeg", "image/png") and regions != [(0, len(data))]
 
+    # Whole files or base64 payloads hidden INSIDE the metadata blocks.
+    if structured:
+        result.hidden_payloads = scan_payloads(data, list(regions), CODE_PATTERNS)
+
     # Data after the image's end marker: never shown by image viewers.
     if image_end is not None and image_end < len(data):
         result.bytes_after_end = len(data) - image_end
@@ -247,6 +257,26 @@ def analyze_strings(data: bytes, mime_type: str) -> StringsResult:
                 "to sneak them past upload filters. Do not open this file with anything but an image viewer."
             ),
             evidence={"examples": [s.model_dump() for s in result.code_like[:5]]},
+        ))
+
+    if result.hidden_payloads:
+        first = result.hidden_payloads[0]
+        kinds = ", ".join(dict.fromkeys(p.kind for p in result.hidden_payloads))
+        encoded = first.how.startswith("base64")
+        result.findings.append(Finding(
+            tool=TOOL,
+            severity=Severity.HIGH,
+            title=(f"Encoded {first.kind} hidden in the metadata" if encoded
+                   else f"A {first.kind} is hidden in the metadata")[:120],
+            detail=(
+                f"Inside the image's metadata blocks we found: {kinds}. "
+                + ("It was stored as base64 (letters and digits), which hides it from simple text checks. "
+                   if encoded else
+                   "A file inside an image can pass upload filters as a picture and be unpacked or run later. ")
+                + (f"It starts: \"{first.preview}\". " if first.preview else "")
+                + "Nothing was opened or run. Do not open this file with anything but an image viewer."
+            ),
+            evidence={"payloads": [p.model_dump() for p in result.hidden_payloads[:5]]},
         ))
 
     trailer = result.trailer
