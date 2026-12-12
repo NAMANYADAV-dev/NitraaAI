@@ -51,6 +51,7 @@ from app.services.forensics.composite import fmt_exposure as _exposure
 from app.services.forensics.composite import fmt_num as _num
 from app.services.forensics.file_structure import FileStructureResult, analyze_file_structure
 from app.services.forensics.maker_notes import MakerNotesResult, analyze_maker_notes
+from app.services.forensics.iptc_icc import IccResult, IptcResult, analyze_icc, analyze_iptc
 from app.services.forensics.xmp import XmpResult, analyze_xmp
 
 TOOL = "metadata"
@@ -113,6 +114,8 @@ class MetadataResult(BaseModel):
     maker_notes: MakerNotesResult = Field(default_factory=MakerNotesResult)
     # The XMP block: edit history, pasted-in files, AI label, document IDs.
     xmp: XmpResult = Field(default_factory=XmpResult)
+    iptc: IptcResult = Field(default_factory=IptcResult)   # captions, credits (iptc_icc.py)
+    icc: IccResult = Field(default_factory=IccResult)      # colour profile (iptc_icc.py)
     # Every readable tag, e.g. {"Image Make": "OPPO", "EXIF ISOSpeedRatings": "100"}
     tags: dict[str, str] = Field(default_factory=dict)
     findings: list[Finding] = Field(default_factory=list)
@@ -323,6 +326,10 @@ def analyze_metadata(data: bytes) -> MetadataResult:
     # 1a. XMP: its own block, so it is read whether or not there is EXIF.
     result.xmp = analyze_xmp(data)
 
+    # 1a+. IPTC and the ICC colour profile: their own blocks too.
+    result.iptc = analyze_iptc(data)
+    result.icc = analyze_icc(data)
+
     # 1b. The File group, from the image header (works without EXIF too).
     mime = _sniff_mime(data)
     if mime:
@@ -356,6 +363,7 @@ def analyze_metadata(data: bytes) -> MetadataResult:
             ),
         ))
         result.findings.extend(result.xmp.findings)
+        result.findings.extend(_iptc_icc_findings(result))
         return result
 
     result.has_exif = True
@@ -466,7 +474,26 @@ def analyze_metadata(data: bytes) -> MetadataResult:
     # XMP: edit history, pasted-in files, AI label ...
     result.findings.extend(_xmp_findings(result))
 
+    # IPTC and colour profile (an editor already named above is not repeated).
+    result.findings.extend(_iptc_icc_findings(result))
+
     return result
+
+
+# Findings (EXIF / XMP) that already name an editing app.
+EDITOR_TITLES = ("Saved by editing software", "XMP says it was made with", "Made with an AI image tool",
+                 "Edit history found", "Photoshop edit history found")
+
+
+def _iptc_icc_findings(result: MetadataResult) -> list[Finding]:
+    """IPTC and ICC findings. Their "made with <editor>" (LOW) is dropped
+    when EXIF or XMP already named an editor, so one app is not counted
+    two or three times; the INFO ones are always kept."""
+    named = any(f.title.startswith(EDITOR_TITLES) for f in result.findings)
+    return [
+        f for f in result.iptc.findings + result.icc.findings
+        if not (named and f.severity == Severity.LOW)
+    ]
 
 
 def _xmp_findings(result: MetadataResult) -> list[Finding]:
