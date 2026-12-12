@@ -13,6 +13,9 @@
  *                the photo lights up.
  *   Optional boxes: outlined areas on the photo (the Text tab draws one
  *   around each line of text it read; the chosen one is highlighted).
+ *   Under it, the magnifier (viewer/Magnifier.tsx): a lens with zoom and a
+ *   contrast boost. Its settings live in ResultsView, so they stay the
+ *   same when you switch tabs.
  *
  * WHY "use client": the slider position is state that changes as you drag.
  *
@@ -24,6 +27,13 @@ import { useState } from "react";
 
 import { EvidenceTag } from "@/components/report/FindingsList";
 import LightTable from "@/components/viewer/LightTable";
+import {
+  DEFAULT_MAGNIFIER,
+  MagnifierLens,
+  MagnifierToolbar,
+  type MagnifierSettings,
+  type PixelReadout,
+} from "@/components/viewer/Magnifier";
 
 export interface StageMarker {
   /** The finding's number in the findings list (1, 2, 3 ...). */
@@ -52,11 +62,24 @@ interface ImageStageProps {
   compare?: { src: string; label: string; alt: string };
   /** Outlined areas, e.g. lines of text. Decoration: the panel lists them. */
   boxes?: StageBox[];
+  /** Magnifier settings and their setter (kept by the parent). */
+  magnifier?: MagnifierSettings;
+  onMagnifierChange?: (change: Partial<MagnifierSettings>) => void;
 }
 
-export default function ImageStage({ src, alt, markers, compare, boxes = [] }: ImageStageProps) {
+export default function ImageStage({
+  src,
+  alt,
+  markers,
+  compare,
+  boxes = [],
+  magnifier = DEFAULT_MAGNIFIER,
+  onMagnifierChange,
+}: ImageStageProps) {
   // How far (in %) from the left the dividing line is.
   const [split, setSplit] = useState(50);
+  // The pixel under the lens's centre, shown in the toolbar.
+  const [readout, setReadout] = useState<PixelReadout | null>(null);
 
   return (
     <div>
@@ -117,12 +140,34 @@ export default function ImageStage({ src, alt, markers, compare, boxes = [] }: I
                 <EvidenceTag number={marker.number} />
               </span>
             ))}
+
+            {/* On top of everything, only while the magnifier is on. */}
+            {magnifier.on && onMagnifierChange && (
+              <MagnifierLens
+                src={src}
+                compareSrc={compare?.src}
+                split={split}
+                settings={magnifier}
+                onReadout={setReadout}
+              />
+            )}
           </div>
         </div>
       </LightTable>
 
       {/* The slider: a normal range input, so it also works with the keyboard
           (arrow keys) and is announced properly by screen readers. */}
+      {onMagnifierChange && (
+        <MagnifierToolbar
+          settings={magnifier}
+          onChange={(change) => {
+            if (change.on === false) setReadout(null);
+            onMagnifierChange(change);
+          }}
+          readout={readout}
+        />
+      )}
+
       {compare && (
         <div className="mt-4 flex items-center gap-4 text-sm">
           <span className="w-24 shrink-0 font-semibold text-ink">{compare.label}</span>

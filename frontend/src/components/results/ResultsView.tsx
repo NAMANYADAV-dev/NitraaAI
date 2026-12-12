@@ -64,6 +64,7 @@ import { VERDICT } from "@/lib/verdict";
 import type { AnalysisResult } from "@/types/api";
 
 import ImageStage, { type StageBox, type StageMarker } from "./ImageStage";
+import { DEFAULT_MAGNIFIER, type MagnifierSettings } from "@/components/viewer/Magnifier";
 
 interface ResultsViewProps {
   result: AnalysisResult;
@@ -74,6 +75,9 @@ interface ResultsViewProps {
 
 export default function ResultsView({ result, previewUrl, onReset }: ResultsViewProps) {
   const [active, setActive] = useState<TabId>("overview");
+  // Magnifier on/off, zoom and contrast boost: kept here so they stay the
+  // same when you switch tabs (the image stage is rebuilt per tab).
+  const [magnifier, setMagnifier] = useState<MagnifierSettings>(DEFAULT_MAGNIFIER);
   // PCA component on the slider. Kept here so the panel's buttons and the
   // slider stay in step. Opens on 2: edits show best there.
   const [pcaChoice, setPcaChoice] = useState(2);
@@ -294,6 +298,8 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
             markers={markers}
             compare={compare}
             boxes={boxes}
+            magnifier={magnifier}
+            onMagnifierChange={(change) => setMagnifier((now) => ({ ...now, ...change }))}
           />
           {panel}
         </div>
