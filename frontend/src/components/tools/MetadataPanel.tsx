@@ -43,6 +43,8 @@ import type { ReactNode } from "react";
 import type {
   DeviceInfo,
   FileStructureResult,
+  IccResult,
+  IptcResult,
   MakerNotesResult,
   MetadataResult,
   ServiceTracesResult,
@@ -143,15 +145,27 @@ function fileRows(file: FileStructureResult): [string, string, string | null][] 
 }
 
 /** A titled group of [label, value, note] rows in two columns. Used by the
- *  Composite group and the File group so both look the same. */
-function DetailGroup({ title, aside, rows }: { title: string; aside: string; rows: [string, string, string | null][] }) {
-  if (rows.length === 0) return null;
+ *  Composite, File, IPTC and colour profile groups so all look the same.
+ *  `intro`: an optional short explanation under the title. */
+function DetailGroup({
+  title,
+  aside,
+  rows,
+  intro,
+}: {
+  title: string;
+  aside: string;
+  rows: [string, string, string | null][];
+  intro?: ReactNode;
+}) {
+  if (rows.length === 0 && !intro) return null;
   return (
     <div className="mt-6 border-t border-line pt-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="font-semibold text-ink">{title}</h3>
         <p className="text-sm text-muted">{aside}</p>
       </div>
+      {intro}
       <dl className="mt-2 grid gap-x-10 md:grid-cols-2">
         {rows.map(([label, value, note]) => (
           <div key={label} className="border-t border-line py-3 first:border-t-0 md:[&:nth-child(2)]:border-t-0">
@@ -277,6 +291,89 @@ function xmpDate(value: string | null): string | null {
 }
 
 /** Part 5b: the XMP block. Hidden when the file has none. */
+/** IPTC: captions and credits. Keywords as small tags, the rest as rows. */
+function IptcGroup({ iptc }: { iptc: IptcResult | undefined }) {
+  if (!iptc?.present) return null;
+  const rows: [string, string, string | null][] = Object.entries(iptc.fields)
+    .filter(([label]) => label !== "Keywords")
+    .map(([label, value]) => [
+      label,
+      value,
+      label === "Special instructions" && value.startsWith("FBMD") ? "Added by Facebook or Instagram." : null,
+    ]);
+  const count = Object.keys(iptc.fields).length;
+  return (
+    <DetailGroup
+      title="IPTC (captions and credits)"
+      aside={`${count} field${count === 1 ? "" : "s"}`}
+      rows={rows}
+      intro={
+        <>
+          <p className="mt-1 max-w-[70ch] text-sm leading-relaxed text-muted">
+            The block news agencies, photographers and photo libraries fill in. Anyone can write or change it, so
+            it shows who <em>claims</em> the photo, not who took it.
+          </p>
+          {iptc.keywords.length > 0 && (
+            <ul aria-label="Keywords" className="mt-3 flex flex-wrap gap-1.5">
+              {iptc.keywords.map((word, i) => (
+                <li key={`${word}-${i}`} className="rounded-sm border border-line bg-paper px-2 py-0.5 text-sm text-ink">
+                  {word}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      }
+    />
+  );
+}
+
+/** The ICC colour profile: its name, who made it and when. */
+function ColourProfileGroup({ icc }: { icc: IccResult | undefined }) {
+  if (!icc?.present) return null;
+  const aside = `${icc.size.toLocaleString()} bytes`;
+  if (!icc.readable) {
+    return (
+      <DetailGroup
+        title="Colour profile"
+        aside={aside}
+        rows={[]}
+        intro={
+          <p className="mt-2 text-sm leading-relaxed text-muted">
+            The file has an ICC colour profile, but it is broken or too large, so it was not read.
+          </p>
+        }
+      />
+    );
+  }
+  const rows: [string, string, string | null][] = [];
+  const add = (name: string, value: string | null, note: string | null = null) => {
+    if (value) rows.push([name, value, note]);
+  };
+  add("Name", icc.description ?? "Unnamed");
+  add("Made by", icc.made_by, "Who created the profile, from its header.");
+  add("Copyright", icc.copyright);
+  add("Made on", icc.created);
+  add("For device", [icc.device_maker, icc.device_model].filter(Boolean).join(" ") || null);
+  add("Type", icc.device_class);
+  add("Colours", icc.color_space);
+  add("ICC version", icc.version);
+  add("Colour engine", icc.cmm);
+  return (
+    <DetailGroup
+      title="Colour profile"
+      aside={`ICC · ${aside}`}
+      rows={rows}
+      intro={
+        <p className="mt-1 max-w-[70ch] text-sm leading-relaxed text-muted">
+          Tells screens how to show the colours. Cameras, phones and editors each embed their own, so it hints at
+          which of them saved the picture last.
+        </p>
+      }
+    />
+  );
+}
+
 /** "Shared through WhatsApp": the marks a chat or social app left (file
  *  name, Meta's FBMD note, app sizes). Nothing found = no box at all. */
 function ServiceBox({ service }: { service: ServiceTracesResult | null | undefined }) {
@@ -511,6 +608,8 @@ export default function MetadataPanel({
           before the key facts when there is no EXIF, after them otherwise. */}
       {!metadata.has_exif && <FileGroup file={metadata.file} />}
       {!metadata.has_exif && <XmpGroup xmp={metadata.xmp} />}
+      {!metadata.has_exif && <IptcGroup iptc={metadata.iptc} />}
+      {!metadata.has_exif && <ColourProfileGroup icc={metadata.icc} />}
 
       {metadata.has_exif && (
         <>
@@ -569,6 +668,10 @@ export default function MetadataPanel({
 
           {/* ================= 5b. XMP ================= */}
           <XmpGroup xmp={metadata.xmp} />
+
+          {/* ================= 5c. IPTC and colour profile ================= */}
+          <IptcGroup iptc={metadata.iptc} />
+          <ColourProfileGroup icc={metadata.icc} />
 
           {/* ================= 6. All tags ================= */}
           {/* <details> is the browser's own open/close box: keyboard and

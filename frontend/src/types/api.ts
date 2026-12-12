@@ -195,6 +195,10 @@ export interface MetadataResult {
   /** The XMP block: edit history, pasted-in files, AI label. Optional:
    *  older servers do not send it. */
   xmp?: XmpResult;
+  /** Captions and credits (IPTC). */
+  iptc?: IptcResult;
+  /** The ICC colour profile. */
+  icc?: IccResult;
   /** Every readable tag, e.g. { "Image Make": "OPPO" }. */
   tags: Record<string, string>;
   findings: Finding[];
@@ -664,6 +668,36 @@ export interface ServiceTracesResult {
   possible: string[];
   saved_on: string | null;
   clues: ServiceClue[];
+  findings: Finding[];
+}
+
+/** The IPTC block: captions, credits, place (backend iptc_icc.py). */
+export interface IptcResult {
+  present: boolean;
+  /** label -> text, in a fixed order ("Title", "Caption", "Keywords" ...). */
+  fields: Record<string, string>;
+  keywords: string[];
+  authors: string[];
+  copyright: string | null;
+  program: string | null;
+  findings: Finding[];
+}
+
+/** The ICC colour profile (backend iptc_icc.py). */
+export interface IccResult {
+  present: boolean;
+  readable: boolean;
+  size: number;
+  description: string | null;
+  copyright: string | null;
+  made_by: string | null;
+  device_maker: string | null;
+  device_model: string | null;
+  cmm: string | null;
+  version: string | null;
+  device_class: string | null;
+  color_space: string | null;
+  created: string | null;
   findings: Finding[];
 }
 
