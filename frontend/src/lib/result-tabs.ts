@@ -26,6 +26,7 @@ export type TabId =
   | "pca"
   | "strings"
   | "hidden"
+  | "stego"
   | "hashes";
 
 export interface TabInfo {
@@ -130,6 +131,14 @@ export const TABS: TabInfo[] = [
   // Never "not applicable": its tab always gives a clear answer for the
   // image ("no hidden pixels, because...") plus a hands-on example.
   { id: "hidden", label: "Hidden pixels", tool: "hidden-pixels" },
+  {
+    id: "stego",
+    label: "Hidden bits",
+    tool: "stego",
+    // The bit planes are drawn for every image, but the tests only run on
+    // lossless 8-bit files.
+    notApplicable: (r) => (r.stego?.applicable ? null : r.stego?.reason || "The image could not be read for this check."),
+  },
   { id: "hashes", label: "Hashes", tool: "digest" },
 ];
 

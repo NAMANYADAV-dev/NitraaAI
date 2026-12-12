@@ -86,6 +86,12 @@ function quietSummary(id: TabId, r: AnalysisResult): string {
       return r.jpeg_quality?.estimated_quality ? `Quality ${r.jpeg_quality.estimated_quality}` : "Not a JPEG";
     case "strings":
       return `${r.strings?.total_found ?? 0} text strings found`;
+    case "stego":
+      return !r.stego?.applicable
+        ? "Not checked"
+        : r.stego.findings[0]?.severity === "info"
+          ? `No hidden bits (RS ${Math.round(r.stego.rs_estimate * 100)}%)`
+          : `RS estimate ${Math.round(r.stego.rs_estimate * 100)}%`;
     case "hidden":
       return r.hidden_pixels?.hidden_content ? "Hidden pixels found" : "No hidden pixels";
     case "hashes":

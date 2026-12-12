@@ -627,6 +627,44 @@ export interface ThumbnailResult {
   findings: Finding[];
 }
 
+/** Phase 4 steganography tool <-> backend/app/services/forensics/stego.py. */
+export interface ChannelStego {
+  channel: "red" | "green" | "blue" | "grey";
+  /** Chi-square p over the whole image (1 = pairs of values made equal). */
+  chi_p_full: number;
+  /** ... and the across pairs say it is not just a smooth histogram. */
+  chi_written_full: boolean;
+  /** Share from the top that looks written (0-1). */
+  chi_embedded_share: number;
+  /** RS analysis: share of pixels carrying hidden bits (0-1). */
+  rs_estimate: number;
+  /** p of each slice, top to bottom. */
+  chi_curve: number[];
+}
+
+export interface BitPlane {
+  channel: ChannelStego["channel"];
+  /** 0 = the lowest bit. */
+  bit: number;
+  /** Black-and-white PNG data URL. */
+  image: string;
+}
+
+export interface StegoResult {
+  /** Were the tests run? (Not for JPEG, palette or tiny images.) */
+  applicable: boolean;
+  /** Why not, when they were not. */
+  reason: string;
+  image_format: string;
+  /** 1 = every row was used; n = every n-th row (big images). */
+  sampled_rows_every: number;
+  channels: ChannelStego[];
+  planes: BitPlane[];
+  rs_estimate: number;
+  chi_embedded_share: number;
+  findings: Finding[];
+}
+
 /** Phase 2 hidden-pixels tool <-> backend/app/services/forensics/hidden_pixels.py. */
 export interface HiddenPixelsResult {
   /** false for JPEG and other images without an alpha channel. */
@@ -745,6 +783,8 @@ export interface AnalysisResult {
   ela: ElaResult | null;
   strings: StringsResult | null;
   hidden_pixels: HiddenPixelsResult | null;
+  /** Phase 4: data hidden in the lowest bits. */
+  stego?: StegoResult | null;
   thumbnail: ThumbnailResult | null;
   noise: NoiseResult | null;
   copy_move: CopyMoveResult | null;

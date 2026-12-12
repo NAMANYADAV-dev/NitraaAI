@@ -45,6 +45,7 @@ import GradientPanel from "@/components/tools/GradientPanel";
 import HistogramPanel from "@/components/tools/HistogramPanel";
 import HashesPanel from "@/components/tools/HashesPanel";
 import HiddenPixelsPanel from "@/components/tools/HiddenPixelsPanel";
+import StegoPanel from "@/components/tools/StegoPanel";
 import JpegPanel from "@/components/tools/JpegPanel";
 import LocationPanel from "@/components/tools/LocationPanel";
 import MetadataPanel from "@/components/tools/MetadataPanel";
@@ -166,6 +167,14 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
       thumb?.image && thumb.aspect_matches && !thumb.letterboxed
         ? { src: thumb.image, label: "Preview", alt: "The preview stored inside the photo, enlarged" }
         : null,
+    // The lowest bit of the first colour, wiped against the photo.
+    stego: result.stego?.planes[0]
+      ? {
+          src: result.stego.planes[0].image,
+          label: "Lowest bit",
+          alt: `${result.stego.planes[0].channel} bit 0 of every pixel: white = 1, black = 0`,
+        }
+      : null,
     hidden: result.hidden_pixels?.pixel_map
       ? {
           src: result.hidden_pixels.pixel_map,
@@ -194,6 +203,7 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
     pca: <PcaPanel result={result} chosen={pcaComponent?.number ?? 2} onChoose={setPcaChoice} />,
     strings: <StringsPanel result={result} />,
     hidden: <HiddenPixelsPanel result={result} />,
+    stego: <StegoPanel result={result} />,
     hashes: <HashesPanel result={result} />,
   }[active];
 
