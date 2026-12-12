@@ -199,6 +199,8 @@ export interface MetadataResult {
   iptc?: IptcResult;
   /** The ICC colour profile. */
   icc?: IccResult;
+  /** JPEG comments (COM blocks). */
+  comment?: JpegCommentResult;
   /** Every readable tag, e.g. { "Image Make": "OPPO" }. */
   tags: Record<string, string>;
   findings: Finding[];
@@ -698,6 +700,15 @@ export interface IccResult {
   device_class: string | null;
   color_space: string | null;
   created: string | null;
+  findings: Finding[];
+}
+
+/** JPEG comments and the program their signature names (backend jpeg_comment.py). */
+export interface JpegCommentResult {
+  comments: string[];
+  program: string | null;
+  /** PHP GD writes "quality = 75". */
+  quality: number | null;
   findings: Finding[];
 }
 

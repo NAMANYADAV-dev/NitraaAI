@@ -45,6 +45,7 @@ import type {
   FileStructureResult,
   IccResult,
   IptcResult,
+  JpegCommentResult,
   MakerNotesResult,
   MetadataResult,
   ServiceTracesResult,
@@ -170,7 +171,7 @@ function DetailGroup({
         {rows.map(([label, value, note]) => (
           <div key={label} className="border-t border-line py-3 first:border-t-0 md:[&:nth-child(2)]:border-t-0">
             <dt className="text-sm text-muted">{label}</dt>
-            <dd className="mt-0.5 font-mono text-sm text-ink">{value}</dd>
+            <dd className="mt-0.5 break-words font-mono text-sm text-ink">{value}</dd>
             {note && <dd className="mt-1 text-sm text-muted">{note}</dd>}
           </div>
         ))}
@@ -207,9 +208,29 @@ function CompositeGroup({ composite }: { composite: Record<string, string> }) {
 }
 
 /** Part 4: how the picture itself is stored. Hidden for formats we do not read yet. */
-function FileGroup({ file }: { file: FileStructureResult }) {
+/** The JPEG comments as rows; the first one names the program its
+ *  signature belongs to, when known. */
+function commentRows(comment: JpegCommentResult | undefined): [string, string, string | null][] {
+  if (!comment) return [];
+  const known = comment.program
+    ? `Signature of ${comment.program}${comment.quality ? `, quality ${comment.quality}` : ""}.`
+    : "Free text; names no known program.";
+  return comment.comments.map((text, i) => [
+    comment.comments.length > 1 ? `JPEG comment ${i + 1}` : "JPEG comment",
+    text,
+    i === 0 ? known : null,
+  ]);
+}
+
+function FileGroup({ file, comment }: { file: FileStructureResult; comment?: JpegCommentResult }) {
   if (!file?.format) return null;
-  return <DetailGroup title="How the file is stored" aside={`${file.format} header`} rows={fileRows(file)} />;
+  return (
+    <DetailGroup
+      title="How the file is stored"
+      aside={`${file.format} header`}
+      rows={[...fileRows(file), ...commentRows(comment)]}
+    />
+  );
 }
 
 /**
@@ -606,7 +627,7 @@ export default function MetadataPanel({
 
       {/* The File group needs no EXIF, so it shows in both cases. Placed
           before the key facts when there is no EXIF, after them otherwise. */}
-      {!metadata.has_exif && <FileGroup file={metadata.file} />}
+      {!metadata.has_exif && <FileGroup file={metadata.file} comment={metadata.comment} />}
       {!metadata.has_exif && <XmpGroup xmp={metadata.xmp} />}
       {!metadata.has_exif && <IptcGroup iptc={metadata.iptc} />}
       {!metadata.has_exif && <ColourProfileGroup icc={metadata.icc} />}
@@ -661,7 +682,7 @@ export default function MetadataPanel({
           <CompositeGroup composite={metadata.composite} />
 
           {/* ================= 4. How the file is stored ================= */}
-          <FileGroup file={metadata.file} />
+          <FileGroup file={metadata.file} comment={metadata.comment} />
 
           {/* ================= 5. Maker notes ================= */}
           <MakerNotesGroup notes={metadata.maker_notes} />
