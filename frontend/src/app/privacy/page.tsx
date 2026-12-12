@@ -39,8 +39,12 @@
  *     - hosts                      Vercel (website), Hugging Face (backend)
  *   The Gemini text follows Google's Gemini API terms (effective 23 March
  *   2026): on the FREE tier Google may use what is sent to improve and train
- *   its models, and human reviewers may read it. If we move to a paid key,
- *   rewrite that part. Anything new that sends data to another service must
+ *   its models, and human reviewers may read it. When the owner sets a paid
+ *   OPENAI_API_KEY, OpenAI is used instead (services/openai_chat.py, sent with
+ *   store=false): by OpenAI's API data terms it is not used for training by
+ *   default and may be kept up to 30 days for abuse checks. The page cannot
+ *   know which key is set, so it describes both; the notice in
+ *   PlaceGuessCard.tsx names the one actually used. Anything new that sends data to another service must
  *   be added here first, and LAST_UPDATED changed.
  *
  * A server component with fixed text: pre-built once, no browser code.
@@ -62,10 +66,10 @@ const SUMMARY = [
   "The results exist only in your browser tab. Close or reload it and they are gone.",
   "If the photo has a GPS position, only that position, rounded to about 100 m, is sent to OpenStreetMap to find the address.",
   "The map loads from OpenStreetMap only when you press “Show map”.",
-  "Your photo goes to Google's Gemini AI only if you press “Ask AI where this is”, and then only a smaller copy with its hidden data removed.",
+  "Your photo goes to an AI service (Google's Gemini, or OpenAI if this site uses a paid OpenAI key) only if you press “Ask AI where this is”, and then only a smaller copy with its hidden data removed. The notice before sending names which one.",
   "After an AI place guess, only the guessed place's name or estimated position goes to Wikimedia Commons for photos of that place. Your browser then loads those photos from Wikimedia.",
-  "After an AI place guess, only the guessed place's name or estimated position goes to Wikimedia Commons for photos of that place. Your browser then loads those photos from Wikimedia.",
-  "If the photo names the phone or camera that took it, only that name (for example “OPPO CPH1809”) is sent to Gemini to find when it came out. Never the photo.",
+  "After an AI place guess, only the guessed place's name and city go to Wikipedia for a short summary of that place.",
+  "If the photo names the phone or camera that took it, only that name (for example “OPPO CPH1809”) is sent to the same AI service to find when it came out. Never the photo.",
   "If you press “Check on VirusTotal”, only the file's fingerprint (its SHA-256, 64 letters and digits) is sent to VirusTotal. Never the photo.",
 ];
 
@@ -173,6 +177,16 @@ export default function PrivacyPage() {
             So do not use the button on private photos, such as photos of people, documents, or the inside of a home.
           </p>
           <p>
+            <strong>If this site uses a paid OpenAI key instead.</strong> The site owner can switch the AI to{" "}
+            <Outside href="https://openai.com/">OpenAI</Outside>. Then the same smaller, cleaned copy and text go to
+            OpenAI instead of Google, and nothing goes to Google. The notice you see before sending always names the
+            company it will go to. Under{" "}
+            <Outside href="https://openai.com/enterprise-privacy/">OpenAI&rsquo;s terms for its paid API</Outside>,
+            OpenAI does not use what is sent to train its AI unless the site owner agrees to that (we do not), and it
+            may keep it for up to 30 days to check for abuse before deleting it. Our server also asks OpenAI not to
+            store the conversation. The advice above still holds: do not send private photos.
+          </p>
+          <p>
             The answer is <strong>an AI guess, not a fact</strong>. It can be wrong or name a place that does not
             exist, especially for ordinary streets. It never changes the risk score on its own.
           </p>
@@ -221,15 +235,16 @@ export default function PrivacyPage() {
             Many photos store the make and model of the phone or camera, such as &ldquo;OPPO&rdquo; and
             &ldquo;CPH1809&rdquo;. To tell you which phone that is, when it came out and the newest software it got,
             our server <strong>automatically</strong> sends <strong>only those two short pieces of text</strong> to{" "}
-            <Outside href="https://ai.google.dev/">Google&rsquo;s Gemini AI</Outside>.{" "}
-            <strong>It never sends the photo</strong>, its GPS position, dates, file name, or anything about you, and
-            Google sees the request coming from our server, not from you.
+            <Outside href="https://ai.google.dev/">Google&rsquo;s Gemini AI</Outside> (or to OpenAI, if this site uses
+            a paid OpenAI key; see above). <strong>It never sends the photo</strong>, its GPS position, dates, file
+            name, or anything about you, and the AI service sees the request coming from our server, not from you.
           </p>
           <p>
             So the same model is not asked twice, the server remembers each model&rsquo;s answer{" "}
             <strong>in memory for at most 7 days</strong>. This is not linked to any photo or to you, and it is gone
-            when the server restarts. As with the button above, we use Gemini&rsquo;s free service, so Google may use
-            the model name to improve its AI and people at Google may see it.
+            when the server restarts. As with the button above, with Gemini&rsquo;s free service Google may use the
+            model name to improve its AI and people at Google may see it; with OpenAI&rsquo;s paid service it is not
+            used for training.
           </p>
           <p>
             The answer comes from the AI&rsquo;s own knowledge, <strong>not checked online</strong>, so it can be out

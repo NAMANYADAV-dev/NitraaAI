@@ -155,7 +155,16 @@ class Settings(BaseSettings):
     # takes images, the fastest 3.5 model. Google renames models: when it
     # does, set GEMINI_MODEL to the new name. Empty = the button is hidden.
     gemini_model: str = "gemini-3.5-flash-lite"
-    # false = never send anything to Gemini, even with a key.
+    # ---- OpenAI instead of Gemini (optional, PAID) -----------------------
+    # When OPENAI_API_KEY is set, "Ask AI where this is" and the phone lookup
+    # use OpenAI; empty = the free Gemini key above. OpenAI bills per use:
+    # the limits below (place_guess_*, device_lookup_daily_limit) also cap
+    # the bill. SecretStr: hidden when printed or logged.
+    openai_api_key: SecretStr = SecretStr("")
+    # A model that reads images and gives JSON answers. OpenAI renames
+    # models: set OPENAI_MODEL to the new name when it does.
+    openai_model: str = "gpt-5.4-mini"
+    # false = never send anything to any AI (Gemini or OpenAI), even with a key.
     place_detection_enabled: bool = True
     # Extra limits for "Ask AI where this is" (api/routes/place_guess.py), on
     # top of RATE_LIMIT, because each one uses the free Gemini quota:

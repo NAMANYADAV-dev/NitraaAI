@@ -43,6 +43,21 @@ def no_internet_address_lookup(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_openai_key_from_env_file(monkeypatch):
+    """Tests build Settings() that read backend/.env: an empty OPENAI_API_KEY
+    in the environment wins over it, so the owner's real key never switches
+    a test to OpenAI. Tests about OpenAI pass their own fake key."""
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    # The settings are kept once loaded (maybe before the line above ran):
+    # the OpenAI module gets its own settings with no key.
+    from app.core.config import Settings
+    from app.services import openai_chat
+
+    no_key = Settings(openai_api_key="")
+    monkeypatch.setattr(openai_chat, "get_settings", lambda: no_key)
+
+
+@pytest.fixture(autouse=True)
 def no_internet_gemini(monkeypatch):
     """No test may reach the real Gemini, even with a real key in
     backend/.env: without a client, calls go to a fake server that answers

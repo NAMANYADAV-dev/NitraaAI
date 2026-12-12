@@ -67,6 +67,7 @@ import httpx
 from pydantic import BaseModel
 
 from app.core.config import get_settings
+from app.services import openai_chat
 from app.services.location.gemini import (
     GEMINI_URL,
     THINKING_LEVEL,
@@ -81,6 +82,8 @@ MAX_INPUT = 60                # longest make / model text sent
 MAX_NAME = 80
 MAX_SOFTWARE = 80
 MAX_OUTPUT_TOKENS = 256
+OPENAI_MAX_TOKENS = 2048      # OpenAI counts its reasoning in this too
+OPENAI_SOURCE = "OpenAI (AI knowledge, no web search)"
 CACHE_SIZE = 500
 CACHE_TTL_S = 7 * 24 * 3600.0
 NOTE = (
@@ -299,10 +302,21 @@ async def lookup_device(make: str | None, model: str | None,
     sent = {"make": make, "model": model}
     if not model:                             # a make alone ("OPPO") says nothing about the device
         return DeviceInfo(status="skipped", reason="The photo does not name its camera model.", **sent)
+    openai = openai_chat.setup()
     setup = _setup()
-    if setup is None or not get_settings().device_lookup_enabled:
+    if (openai is None and setup is None) or not get_settings().device_lookup_enabled:
         return DeviceInfo(status="disabled", reason="Device lookup is not set up on this server.", **sent)
-    key, gemini_model = setup
+    if openai:                                # the owner's paid key wins over the free one
+        sent["source"] = OPENAI_SOURCE
+
+    async def call(http: httpx.AsyncClient) -> httpx.Response:
+        if openai:
+            question = _request_body(make, model, thinking=False)["contents"][0]["parts"][0]["text"]
+            return await openai_chat.ask(
+                http, openai, system=SYSTEM_INSTRUCTION, question=question, schema=ANSWER_SCHEMA,
+                name="device_lookup", max_tokens=OPENAI_MAX_TOKENS,
+            )
+        return await _ask(make, model, setup[1], setup[0], http)
 
     cache_key = ((make or "").lower(), model.lower())
     kept = _recall(cache_key)
@@ -314,13 +328,13 @@ async def lookup_device(make: str | None, model: str | None,
     try:
         if client is None:
             async with httpx.AsyncClient(timeout=TIMEOUT_S, follow_redirects=False, transport=_transport) as own:
-                response = await asyncio.wait_for(_ask(make, model, gemini_model, key, own), TIMEOUT_S)
+                response = await asyncio.wait_for(call(own), TIMEOUT_S)
         else:
-            response = await asyncio.wait_for(_ask(make, model, gemini_model, key, client), TIMEOUT_S)
+            response = await asyncio.wait_for(call(client), TIMEOUT_S)
     except (asyncio.TimeoutError, httpx.HTTPError):
         return DeviceInfo(status="unavailable", reason="The AI did not answer in time.", **sent)
 
-    # Google's error texts are never passed on: they could echo what we sent.
+    # The AI service's error texts are never passed on: they could echo what we sent.
     if response.status_code == 429:
         return DeviceInfo(status="busy", reason="The AI is busy right now. Try again later.", **sent)
     if response.status_code != 200:

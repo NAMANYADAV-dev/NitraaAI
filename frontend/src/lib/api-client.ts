@@ -105,14 +105,19 @@ export async function analyzeImage(file: File, signal?: AbortSignal): Promise<An
  * Can this server run "Ask AI where this is"? (GET /api/place-guess/available)
  * Any problem = false: the button is simply not shown.
  */
-export async function isPlaceGuessAvailable(signal?: AbortSignal): Promise<boolean> {
+/** Which AI "Ask AI where this is" would send the photo copy to: "openai"
+ * (the site owner's paid key), "gemini" (the free key), or null (not set up). */
+export type PlaceGuessProvider = "openai" | "gemini";
+
+export async function placeGuessProvider(signal?: AbortSignal): Promise<PlaceGuessProvider | null> {
   try {
     const response = await fetch(`${API_URL}/api/place-guess/available`, { signal });
-    if (!response.ok) return false;
-    const body = (await response.json()) as { available?: unknown };
-    return body.available === true;
+    if (!response.ok) return null;
+    const body = (await response.json()) as { available?: unknown; provider?: unknown };
+    if (body.available !== true) return null;
+    return body.provider === "openai" ? "openai" : "gemini";
   } catch {
-    return false;
+    return null;
   }
 }
 

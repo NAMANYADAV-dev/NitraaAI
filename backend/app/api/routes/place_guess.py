@@ -41,7 +41,7 @@ TRY IT (server running, a key in backend/.env):
     curl -F "file=@photo.jpg" -F "ocr_text=GOLDEN TEMPLE ROAD" http://localhost:8000/api/place-guess
 """
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
@@ -65,13 +65,17 @@ site_limiter = RateLimiter(_settings.place_guess_site_limit, lambda _request: "w
 
 class PlaceGuessAvailability(BaseModel):
     available: bool
+    # Which company the photo copy would go to, so the website can name it
+    # BEFORE the user agrees: "openai" (the owner's paid key) or "gemini".
+    provider: Literal["openai", "gemini"] | None = None
 
 
 @router.get("/place-guess/available", response_model=PlaceGuessAvailability)
 async def place_guess_available() -> PlaceGuessAvailability:
     """Whether "Ask AI where this is" can run on this server (a key and a
     model are set and it is switched on). Says nothing about the key."""
-    return PlaceGuessAvailability(available=gemini.is_available())
+    which = gemini.provider()
+    return PlaceGuessAvailability(available=which is not None, provider=which)
 
 
 def _check_limit(limiter: RateLimiter, request: Request, message: str) -> None:
