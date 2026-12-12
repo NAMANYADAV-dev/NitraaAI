@@ -40,7 +40,14 @@
 
 import type { ReactNode } from "react";
 
-import type { DeviceInfo, FileStructureResult, MakerNotesResult, MetadataResult, XmpResult } from "@/types/api";
+import type {
+  DeviceInfo,
+  FileStructureResult,
+  MakerNotesResult,
+  MetadataResult,
+  ServiceTracesResult,
+  XmpResult,
+} from "@/types/api";
 
 /** One row of the key facts: a label and its value (or "Not recorded"),
  *  and anything extra to show under the value. */
@@ -270,6 +277,43 @@ function xmpDate(value: string | null): string | null {
 }
 
 /** Part 5b: the XMP block. Hidden when the file has none. */
+/** "Shared through WhatsApp": the marks a chat or social app left (file
+ *  name, Meta's FBMD note, app sizes). Nothing found = no box at all. */
+function ServiceBox({ service }: { service: ServiceTracesResult | null | undefined }) {
+  if (!service || service.clues.length === 0) return null;
+  const sure = service.service !== null;
+  const title = sure
+    ? `Shared through ${service.service}`
+    : `Possibly shared through ${service.possible.join(" or ")}`;
+
+  return (
+    <div className={`mt-4 rounded-md border px-4 py-3 text-sm leading-relaxed ${sure ? "border-iris/40 bg-iris-soft" : "border-line bg-paper"}`}>
+      <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <span className="font-semibold text-ink">{title}</span>
+        {service.saved_on && <span className="text-muted">Saved by the app on {service.saved_on}</span>}
+      </p>
+      <ul className="mt-2 space-y-1.5">
+        {service.clues.map((clue) => (
+          <li key={`${clue.kind}-${clue.service}`} className="flex gap-2.5">
+            <span
+              className={`mt-0.5 h-fit shrink-0 rounded-sm px-1.5 py-px text-xs font-semibold ${
+                clue.strength === "strong" ? "bg-iris text-white" : "border border-line text-muted"
+              }`}
+            >
+              {clue.strength === "strong" ? "Strong" : "Weak"}
+            </span>
+            <span className="text-ink">{clue.text}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-muted">
+        These apps remove most metadata and save the photo again, which hides many editing traces, so &ldquo;No signs
+        found&rdquo; means less for this photo. A file name can be changed by anyone.
+      </p>
+    </div>
+  );
+}
+
 function XmpGroup({ xmp }: { xmp: XmpResult | undefined }) {
   if (!xmp?.present) return null;
 
@@ -429,7 +473,15 @@ function XmpGroup({ xmp }: { xmp: XmpResult | undefined }) {
   );
 }
 
-export default function MetadataPanel({ metadata, device: lookup }: { metadata: MetadataResult; device?: DeviceInfo | null }) {
+export default function MetadataPanel({
+  metadata,
+  device: lookup,
+  service,
+}: {
+  metadata: MetadataResult;
+  device?: DeviceInfo | null;
+  service?: ServiceTracesResult | null;
+}) {
   const tagEntries = Object.entries(metadata.tags);
   const device =
     [metadata.camera_make, metadata.camera_model].filter(Boolean).join(" ") || null;
@@ -451,6 +503,9 @@ export default function MetadataPanel({ metadata, device: lookup }: { metadata: 
           can also be removed on purpose to hide where a photo came from.
         </p>
       ) : null}
+
+      {/* Which app it passed through, first: it explains missing metadata. */}
+      <ServiceBox service={service} />
 
       {/* The File group needs no EXIF, so it shows in both cases. Placed
           before the key facts when there is no EXIF, after them otherwise. */}
