@@ -5,11 +5,19 @@
  * WHAT IT DOES (desktop / laptop layout):
  *
  *   ┌ case header: file name, size, verdict, risk score, Analyse another ┐
- *   ├ sub-navbar:  Overview | Metadata | ELA | JPEG | Strings | ... (sticky)┤
- *   ├──────────────────────────────────────┬─────────────────────────────┤
- *   │ image area (changes with the tab)    │ all findings (always shown, │
- *   │ details of the selected tab          │ click one = open its tab)   │
- *   └──────────────────────────────────────┴─────────────────────────────┘
+ *   ├ main tabs:  Overview | Camera & file | Edits | Hidden data | ...   ┤
+ *   ├────────────────────────────────┬───────────────────────────────────┤
+ *   │ the image (changes with the    │ the main tab's question           │
+ *   │ view, stays in sight while you │ sub-tabs: ELA | Noise | ...       │
+ *   │ scroll the details)            │ findings of this main tab         │
+ *   │                                │ details of the selected view      │
+ *   └────────────────────────────────┴───────────────────────────────────┘
+ *
+ *   The six main tabs and their views come from lib/result-tabs.ts
+ *   (GROUPS). Each main tab remembers the view you last opened in it.
+ *   Every finding keeps ONE number everywhere (its place in the full list),
+ *   so the tag on the image always matches the list. The full list is on
+ *   the Overview; the other main tabs list only their own findings.
  *
  *   Image area per tab:
  *     Overview       original + every marker
@@ -29,7 +37,7 @@
  *     Hidden pixels  Original <-> Revealed slider (when something is hidden)
  *     other tabs     original + that tool's markers
  *
- *   The tab bar follows the standard "tabs" pattern: role="tab", arrow keys
+ *   Both tab rows follow the standard "tabs" pattern: role="tab", arrow keys
  *   move between tabs, and only the selected tab is in the Tab order.
  *
  * Built for laptop and bigger screens first (phone layout comes later).
@@ -52,7 +60,7 @@ import LocationPanel from "@/components/tools/LocationPanel";
 import ColoursPanel, { type StageCompare } from "@/components/tools/ColoursPanel";
 import ComparePanel, { type CompareView } from "@/components/tools/ComparePanel";
 import { useAnalysisStore } from "@/store/analysis-store";
-import type { CompareResult } from "@/types/api";
+import type { CompareResult, Finding } from "@/types/api";
 import MetadataPanel from "@/components/tools/MetadataPanel";
 import NoisePanel from "@/components/tools/NoisePanel";
 import OverviewPanel from "@/components/tools/OverviewPanel";
@@ -63,7 +71,7 @@ import ThumbnailPanel from "@/components/tools/ThumbnailPanel";
 import WebSearchPanel from "@/components/tools/WebSearchPanel";
 import { formatBytes } from "@/lib/format";
 import { getMarker, getOtherCopy } from "@/lib/markers";
-import { TABS, tabForTool, type TabId } from "@/lib/result-tabs";
+import { GROUPS, groupOf, tabForTool, tabInfo, type GroupId, type TabId } from "@/lib/result-tabs";
 import { SEVERITY, worstSeverity } from "@/lib/severity";
 import { VERDICT } from "@/lib/verdict";
 import type { AnalysisResult } from "@/types/api";
@@ -96,27 +104,54 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
   // Text tab: the line clicked (kept) and the line pointed at (for now).
   const [textPinned, setTextPinned] = useState<number | null>(null);
   const [textPointed, setTextPointed] = useState<number | null>(null);
-  const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
-  const activeTab = TABS.find((tab) => tab.id === active) ?? TABS[0];
+  // The view each main tab showed last, so going back opens it again.
+  const [lastView, setLastView] = useState<Partial<Record<GroupId, TabId>>>({});
+  const groupRefs = useRef<Partial<Record<GroupId, HTMLButtonElement | null>>>({});
+  const viewRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
+  const activeTab = tabInfo(active);
+  const activeGroup = groupOf(active);
   const verdict = VERDICT[result.verdict];
 
-  // ---- Tabs: select, and arrow-key support ---------------------------------
-  const select = (id: TabId, moveFocus = false) => {
+  // ---- Selecting a view or a main tab ----------------------------------------
+  const select = (id: TabId) => {
     setActive(id);
-    if (moveFocus) tabRefs.current[id]?.focus();
+    setLastView((now) => ({ ...now, [groupOf(id).id]: id }));
   };
-  const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const index = TABS.findIndex((tab) => tab.id === active);
+  const selectGroup = (id: GroupId, moveFocus = false) => {
+    const group = GROUPS.find((g) => g.id === id) ?? GROUPS[0];
+    select(lastView[id] ?? group.tabs[0]);
+    if (moveFocus) groupRefs.current[id]?.focus();
+  };
+
+  /** Arrow keys, Home and End within a tab row (standard tabs behaviour). */
+  const step = (event: KeyboardEvent<HTMLButtonElement>, index: number, count: number): number | null => {
     const target =
       event.key === "ArrowRight" ? index + 1
         : event.key === "ArrowLeft" ? index - 1
           : event.key === "Home" ? 0
-            : event.key === "End" ? TABS.length - 1
+            : event.key === "End" ? count - 1
               : null;
-    if (target === null) return;
+    if (target === null) return null;
     event.preventDefault();
-    select(TABS[(target + TABS.length) % TABS.length].id, true);
+    return (target + count) % count;
   };
+  const onGroupKey = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const next = step(event, GROUPS.findIndex((g) => g.id === activeGroup.id), GROUPS.length);
+    if (next !== null) selectGroup(GROUPS[next].id, true);
+  };
+  const onViewKey = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const views = activeGroup.tabs;
+    const next = step(event, views.indexOf(active), views.length);
+    if (next === null) return;
+    select(views[next]);
+    viewRefs.current[views[next]]?.focus();
+  };
+
+  // ---- Findings: one number each, and which main tab / view they belong to --
+  const numberOf = (finding: Finding) => result.findings.indexOf(finding) + 1;
+  const findingsOfGroup = (id: GroupId) => result.findings.filter((f) => groupOf(tabForTool(f.tool)).id === id);
+  const findingsOfView = (id: TabId) => result.findings.filter((f) => tabForTool(f.tool) === id);
+  const groupFindings = findingsOfGroup(activeGroup.id);
 
   // ---- Markers for the image area ------------------------------------------
   // A marker's number = its finding's position in the full findings list,
@@ -215,7 +250,15 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
 
   // ---- The selected tab's details ------------------------------------------
   const panel = {
-    overview: <OverviewPanel result={result} onOpen={(id) => select(id)} />,
+    overview: (
+      <OverviewPanel
+        result={result}
+        meaning={result.verdict_summary ?? verdict.meaning}
+        numberOf={numberOf}
+        onOpen={(id) => select(id)}
+        onFinding={(finding) => select(tabForTool(finding.tool))}
+      />
+    ),
     metadata: result.metadata ? <MetadataPanel metadata={result.metadata} device={result.device} service={result.service} c2pa={result.c2pa} /> : null,
     device: <DevicePanel result={result} />,
     location: <LocationPanel result={result} />,
@@ -277,35 +320,33 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
         </div>
       </header>
 
-      {/* =============== Sub-navbar: the tool tabs (sticky under the navbar) =============== */}
+      {/* =============== Main tabs (sticky under the navbar) =============== */}
       <div className="sticky top-16 z-10 -mx-6 border-y border-line bg-paper/90 px-6 backdrop-blur">
-        <div role="tablist" aria-label="Analysis tools" className="flex gap-1 overflow-x-auto overflow-y-hidden">
-          {TABS.map((tab) => {
-            const isActive = tab.id === active;
-            const findings = tab.tool ? result.findings.filter((f) => f.tool === tab.tool) : [];
-            const worst = worstSeverity(findings);
-            const notApplicable = tab.notApplicable?.(result) ?? null;
+        <div role="tablist" aria-label="Analysis" className="flex gap-1 overflow-x-auto overflow-y-hidden">
+          {GROUPS.map((group) => {
+            const isActive = group.id === activeGroup.id;
+            const worst = worstSeverity(group.id === "overview" ? [] : findingsOfGroup(group.id));
             return (
               <button
-                key={tab.id}
+                key={group.id}
                 ref={(el) => {
-                  tabRefs.current[tab.id] = el;
+                  groupRefs.current[group.id] = el;
                 }}
                 type="button"
                 role="tab"
-                id={`result-tab-${tab.id}`}
+                id={`result-tab-${group.id}`}
                 aria-selected={isActive}
                 aria-controls="result-panel"
                 tabIndex={isActive ? 0 : -1}
-                onClick={() => select(tab.id)}
-                onKeyDown={onTabKey}
+                onClick={() => selectGroup(group.id)}
+                onKeyDown={onGroupKey}
                 className={[
                   "relative flex items-center gap-2 whitespace-nowrap px-4 py-3.5 font-display text-[15px] font-semibold transition-colors",
-                  isActive ? "text-ink" : notApplicable ? "text-muted/60 hover:text-muted" : "text-muted hover:text-ink",
+                  isActive ? "text-ink" : "text-muted hover:text-ink",
                 ].join(" ")}
               >
-                {tab.label}
-                {/* Dot = the most serious finding in this tab (info gets none). */}
+                {group.label}
+                {/* Dot = the most serious finding in this main tab (info gets none). */}
                 {worst && worst !== "info" && (
                   <>
                     <span aria-hidden className={`size-2 rounded-full ${SEVERITY[worst].dot}`} />
@@ -314,7 +355,7 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
                 )}
                 <span
                   aria-hidden
-                  className={`absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-iris ${isActive ? "opacity-100" : "opacity-0"}`}
+                  className={`absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-iris transition-opacity ${isActive ? "opacity-100" : "opacity-0"}`}
                 />
               </button>
             );
@@ -322,9 +363,9 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
         </div>
       </div>
 
-      {/* =============== Main area + findings column =============== */}
-      <div className="mt-8 grid grid-cols-[minmax(0,1fr)_22rem] gap-10">
-        <div role="tabpanel" id="result-panel" aria-labelledby={`result-tab-${active}`} className="min-w-0 space-y-8">
+      {/* =============== Image (left, stays in sight) + details (right) =============== */}
+      <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-10">
+        <div className="min-w-0 lg:sticky lg:top-36">
           <ImageStage
             // key: start every compare slider in the middle again
             key={active}
@@ -336,31 +377,76 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
             magnifier={magnifier}
             onMagnifierChange={(change) => setMagnifier((now) => ({ ...now, ...change }))}
           />
-          {panel}
         </div>
 
-        <aside aria-label="All findings" className="sticky top-36 self-start">
-          <div className="flex items-baseline justify-between">
-            <h2 className="font-display text-lg font-bold">All findings</h2>
-            <span className="text-sm text-muted">{result.findings.length}</span>
-          </div>
-          {/* The scoring engine's own sentence, else the generic meaning. */}
-          <p className="mt-1 text-sm text-muted">{result.verdict_summary ?? verdict.meaning}</p>
-          {/* What decided the verdict: the strongest findings, by title. */}
-          {result.verdict_reasons?.length > 0 && (
-            <div className="mt-3 rounded-sm border border-line bg-paper px-3.5 py-2.5 text-sm">
-              <p className="font-semibold text-ink">Decided by</p>
-              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted">
-                {result.verdict_reasons.map((reason) => (
-                  <li key={reason}>{reason}</li>
-                ))}
-              </ul>
+        <div role="tabpanel" id="result-panel" aria-labelledby={`result-tab-${activeGroup.id}`} className="min-w-0 space-y-8">
+          {/* The main tab's question and its views (sub-tabs). */}
+          {activeGroup.tabs.length > 1 && (
+            <div>
+              <p className="font-display text-sm font-semibold uppercase tracking-[0.12em] text-iris">{activeGroup.label}</p>
+              <p className="mt-1 font-display text-xl font-bold tracking-[-0.01em] text-ink">{activeGroup.question}</p>
+              <div role="tablist" aria-label={`${activeGroup.label} checks`} className="mt-4 flex flex-wrap gap-2">
+                {activeGroup.tabs.map((id) => {
+                  const view = tabInfo(id);
+                  const isActive = id === active;
+                  const worst = worstSeverity(findingsOfView(id));
+                  const notApplicable = view.notApplicable?.(result) ?? null;
+                  return (
+                    <button
+                      key={id}
+                      ref={(el) => {
+                        viewRefs.current[id] = el;
+                      }}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      aria-controls="result-view"
+                      tabIndex={isActive ? 0 : -1}
+                      onClick={() => select(id)}
+                      onKeyDown={onViewKey}
+                      title={notApplicable ?? undefined}
+                      className={[
+                        "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors",
+                        isActive
+                          ? "bg-iris text-white"
+                          : notApplicable
+                            ? "bg-surface text-muted/60 ring-1 ring-line hover:text-muted"
+                            : "bg-surface text-muted ring-1 ring-line hover:text-ink hover:ring-iris/40",
+                      ].join(" ")}
+                    >
+                      {view.label}
+                      {worst && worst !== "info" && (
+                        <>
+                          <span aria-hidden className={`size-1.5 rounded-full ${isActive ? "bg-white" : SEVERITY[worst].dot}`} />
+                          <span className="sr-only">({SEVERITY[worst].label} finding)</span>
+                        </>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
-          <div className="mt-4 max-h-[calc(100vh-14rem)] overflow-y-auto pr-1">
-            <FindingsList compact findings={result.findings} onSelect={(finding) => select(tabForTool(finding.tool))} />
-          </div>
-        </aside>
+
+          {/* This main tab's own findings (the Overview lists them all). */}
+          {activeGroup.id !== "overview" && activeGroup.id !== "compare" && (
+            <section aria-label={`Findings in ${activeGroup.label}`} className="rounded-md border border-line bg-surface px-4 pt-3">
+              <h2 className="flex items-baseline justify-between pb-2 font-display text-[15px] font-bold">
+                Findings here
+                <span className="text-sm font-normal text-muted">{groupFindings.length}</span>
+              </h2>
+              <FindingsList
+                compact
+                findings={groupFindings}
+                numberOf={numberOf}
+                empty="No findings in these checks."
+                onSelect={(finding) => select(tabForTool(finding.tool))}
+              />
+            </section>
+          )}
+
+          <div id="result-view">{panel}</div>
+        </div>
       </div>
     </div>
   );

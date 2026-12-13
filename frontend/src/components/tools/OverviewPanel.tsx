@@ -1,15 +1,19 @@
 /**
- * OverviewPanel.tsx  -  the first tab: one summary card per tool.
+ * OverviewPanel.tsx  -  the first main tab: the whole case at a glance.
  *
  * WHAT IT DOES:
- *   For every tool tab, shows a card with the tool's name, its most serious
- *   finding (or a calm one-line summary) and an "Open" button that switches
- *   to that tab. So the user sees the whole case at a glance, then dives in.
+ *   1. What the verdict means, and which findings decided it.
+ *   2. EVERY finding, numbered like the tags on the image. Click one to open
+ *      the check that found it.
+ *   3. One card per main tab (Camera & file, Edits, Hidden data, Location):
+ *      its question, and one row per check with its most serious finding
+ *      (or a calm one-line summary). Click a row to open that check.
  */
 
+import FindingsList from "@/components/report/FindingsList";
 import { SEVERITY, worstSeverity } from "@/lib/severity";
-import { TABS, type TabId } from "@/lib/result-tabs";
-import type { AnalysisResult } from "@/types/api";
+import { GROUPS, tabForTool, tabInfo, type TabId } from "@/lib/result-tabs";
+import type { AnalysisResult, Finding } from "@/types/api";
 
 import { ToolPanel } from "./PanelParts";
 
@@ -109,51 +113,97 @@ function quietSummary(id: TabId, r: AnalysisResult): string {
       return r.hidden_pixels?.hidden_content ? "Hidden pixels found" : "No hidden pixels";
     case "hashes":
       return `SHA-256 ${r.file.sha256.slice(0, 12)}…`;
+    case "search":
+      return "Find where else this image is online";
+    case "colours":
+      return "Level sweep, colour channels and HSV views";
     default:
       return "";
   }
 }
 
-export default function OverviewPanel({ result, onOpen }: { result: AnalysisResult; onOpen: (tab: TabId) => void }) {
-  return (
-    <ToolPanel title="Overview" intro="What each check found. Open a check to see its full details and evidence.">
-      <ul className="grid grid-cols-2 gap-4">
-        {TABS.filter((tab) => tab.tool).map((tab) => {
-          const findings = result.findings.filter((f) => f.tool === tab.tool);
-          // The most serious finding that is more than plain information.
-          const worst = worstSeverity(findings);
-          const headline = findings.find((f) => f.severity === worst && worst !== "info");
-          const reason = tab.notApplicable?.(result) ?? null;
+interface OverviewPanelProps {
+  result: AnalysisResult;
+  /** One sentence on what the verdict means. */
+  meaning: string;
+  /** A finding's number in the full list (the same as its tag on the image). */
+  numberOf: (finding: Finding) => number;
+  onOpen: (tab: TabId) => void;
+  onFinding: (finding: Finding) => void;
+}
 
+export default function OverviewPanel({ result, meaning, numberOf, onOpen, onFinding }: OverviewPanelProps) {
+  return (
+    <ToolPanel title="Overview" intro={meaning}>
+      {/* ---------- 1. What decided the verdict ---------- */}
+      {result.verdict_reasons?.length > 0 && (
+        <div className="rounded-md border border-line bg-paper px-4 py-3 text-sm">
+          <p className="font-semibold text-ink">Decided by</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted">
+            {result.verdict_reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* ---------- 2. Every finding ---------- */}
+      <section aria-label="All findings" className="mt-8">
+        <h3 className="flex items-baseline justify-between pb-2 font-display text-lg font-bold">
+          All findings
+          <span className="text-sm font-normal text-muted">{result.findings.length}</span>
+        </h3>
+        <FindingsList findings={result.findings} numberOf={numberOf} onSelect={onFinding} />
+      </section>
+
+      {/* ---------- 3. The checks, by main tab ---------- */}
+      <h3 className="mt-10 font-display text-lg font-bold">The checks</h3>
+      <ul className="mt-3 space-y-4">
+        {GROUPS.filter((group) => group.id !== "overview" && group.id !== "compare").map((group) => {
+          const worst = worstSeverity(result.findings.filter((f) => group.tabs.includes(tabForTool(f.tool))));
           return (
-            <li key={tab.id} className="flex flex-col justify-between gap-4 rounded-md border border-line p-5">
-              <div>
+            <li key={group.id} className="rounded-md border border-line">
+              <div className="px-4 pb-2 pt-3.5">
                 <p className="flex items-center gap-2 font-display text-[15px] font-bold">
                   {worst && worst !== "info" && <span aria-hidden className={`size-2 rounded-full ${SEVERITY[worst].dot}`} />}
-                  {tab.label}
+                  {group.label}
                 </p>
-                <p className="mt-1.5 text-sm leading-relaxed text-muted">
-                  {reason ? (
-                    "Not applicable to this file"
-                  ) : headline ? (
-                    <>
-                      <span className="font-semibold text-ink">{headline.title}</span>{" "}
-                      <span className={`font-semibold ${SEVERITY[headline.severity].text}`}>
-                        {SEVERITY[headline.severity].label}
-                      </span>
-                    </>
-                  ) : (
-                    quietSummary(tab.id, result)
-                  )}
-                </p>
+                <p className="text-sm text-muted">{group.question}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => onOpen(tab.id)}
-                className="self-start text-sm font-semibold text-iris underline decoration-iris/30 underline-offset-4 hover:decoration-iris"
-              >
-                Open {tab.label}
-              </button>
+              <ul>
+                {group.tabs.map((id) => {
+                  const view = tabInfo(id);
+                  const findings = result.findings.filter((f) => tabForTool(f.tool) === id);
+                  const viewWorst = worstSeverity(findings);
+                  const headline = findings.find((f) => f.severity === viewWorst && viewWorst !== "info");
+                  const reason = view.notApplicable?.(result) ?? null;
+                  return (
+                    <li key={id} className="border-t border-line">
+                      <button
+                        type="button"
+                        onClick={() => onOpen(id)}
+                        className="grid w-full grid-cols-[8.5rem_1fr] items-baseline gap-3 px-4 py-2.5 text-left text-sm transition-colors hover:bg-iris-soft/50"
+                      >
+                        <span className="font-semibold text-ink">{view.label}</span>
+                        <span className="text-muted">
+                          {reason ? (
+                            "Not applicable to this file"
+                          ) : headline ? (
+                            <>
+                              <span className="font-semibold text-ink">{headline.title}</span>{" "}
+                              <span className={`font-semibold ${SEVERITY[headline.severity].text}`}>
+                                {SEVERITY[headline.severity].label}
+                              </span>
+                            </>
+                          ) : (
+                            quietSummary(id, result) || "Nothing stands out"
+                          )}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             </li>
           );
         })}
