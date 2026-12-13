@@ -32,6 +32,19 @@ function quietSummary(id: TabId, r: AnalysisResult): string {
       const n = ocr.lines.length;
       return `${n} line${n === 1 ? "" : "s"} of text${ocr.scripts.length ? ` (${ocr.scripts.join(", ")})` : ""}`;
     }
+    case "device": {
+      const phone = r.device_support?.device;
+      const software = r.device_support?.software;
+      const cves = r.device_cves;
+      const parts: string[] = [];
+      if (phone) parts.push(`${phone.name}: updates ${phone.security_updates === "ended" ? "ended" : phone.security_updates === "yes" ? "ongoing" : "unknown"}`);
+      if (software) parts.push(`${software.name}: updates ${software.security_updates === "ended" ? "ended" : software.security_updates === "yes" ? "ongoing" : "unknown"}`);
+      if (cves?.status === "found") {
+        parts.push(`${cves.total} known bugs${cves.exploited_count ? ` (${cves.exploited_count} used in attacks)` : ""}`);
+      }
+      if (parts.length) return parts.join(" · ");
+      return r.device_software ? "Could not check right now" : "Phone not on the public lists";
+    }
     case "metadata":
       return r.metadata?.has_exif ? `${Object.keys(r.metadata.tags).length} metadata tags` : "No camera metadata";
     case "thumbnail":

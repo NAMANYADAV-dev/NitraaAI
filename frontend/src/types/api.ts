@@ -837,6 +837,99 @@ export interface DeviceInfo {
   is_ai_answer: boolean;
 }
 
+// ---------------------------------------------------------------------------
+// Phase 5c: device facts - no AI, no guessing (services/device/*.py).
+// Descriptions only: they never change the score.
+// ---------------------------------------------------------------------------
+
+/** The software version the photo's OWN Software tag states (software_version.py). */
+export interface OsVersion {
+  os: "ios" | "ipados" | "android";
+  /** "17.2.1" */
+  version: string;
+  /** "17": the release line endoflife.date and NVD use. */
+  major: string;
+  /** The Software tag as found, cut short. */
+  raw: string;
+  source: string;
+}
+
+/** What endoflife.date says about one phone model or one OS version (eol.py). */
+export interface SupportEntry {
+  /** endoflife.date list name: "iphone", "ios", "pixel" ... */
+  product: string;
+  /** "iPhone XR", "iOS 17" */
+  name: string;
+  release_date: string | null;
+  security_updates: "yes" | "ended" | "unknown";
+  /** Last day of security updates, past or future ("2026-04-22"). */
+  security_until: string | null;
+  /** No more NEW versions (only fixes), when known. */
+  upgrades_ended: boolean | null;
+  upgrades_until: string | null;
+  /** Newest version of this line: "17.7.7". */
+  latest_version: string | null;
+  latest_date: string | null;
+  /** What the photo says: "17.2.1". */
+  photo_version: string | null;
+  behind_latest: boolean | null;
+  /** https://endoflife.date/iphone */
+  page_url: string;
+}
+
+export interface SupportInfo {
+  /** found / none (not on the lists) / unavailable / skipped (nothing to
+   *  check) / disabled (switched off on this server) */
+  status: "found" | "none" | "unavailable" | "skipped" | "disabled";
+  device: SupportEntry | null;
+  software: SupportEntry | null;
+  /** Why a part is missing: from OUR server, safe to show. */
+  reason: string | null;
+  note: string;
+  source: string;
+}
+
+export type CveSeverity = "critical" | "high" | "medium" | "low" | "unknown";
+
+/** One known security bug (cves.py). Texts come from NVD: plain text only. */
+export interface CveItem {
+  /** "CVE-2024-23222" */
+  id: string;
+  severity: CveSeverity;
+  /** CVSS base score 0-10. */
+  score: number | null;
+  published: string | null;
+  /** The first version without it ("17.3"), if NVD says. */
+  fixed_in: string | null;
+  /** On CISA's Known Exploited Vulnerabilities list. */
+  exploited: boolean;
+  exploited_since: string | null;
+  summary: string | null;
+  /** https://nvd.nist.gov/vuln/detail/CVE-... */
+  url: string;
+}
+
+/** Known bugs in the photo's software version (NVD + CISA, cves.py). */
+export interface CveReport {
+  /** found / none / busy (NVD's limit) / unavailable / skipped (no version
+   *  in the photo) / disabled */
+  status: "found" | "none" | "busy" | "unavailable" | "skipped" | "disabled";
+  os: string | null;
+  /** As asked from NVD: "17.2.1", Android "13.0". */
+  version: string | null;
+  total: number;
+  /** critical / high / medium / low / unknown -> count */
+  by_severity: Partial<Record<CveSeverity, number>>;
+  exploited_count: number;
+  /** Every exploited bug (up to 50), newest first. */
+  exploited: CveItem[];
+  /** The most severe of the rest (up to 10). */
+  top: CveItem[];
+  reason: string | null;
+  note: string;
+  source: string;
+}
+
 export interface ServiceClue {
   service: string;
   kind: string;
@@ -954,6 +1047,10 @@ export interface AnalysisResult {
   ocr: OcrResult | null;
   /** Which phone took it (AI knowledge). Optional: older servers lack it. */
   device?: DeviceInfo | null;
+  /** Phase 5c facts. Optional: older servers lack them. */
+  device_software?: OsVersion | null;
+  device_support?: SupportInfo | null;
+  device_cves?: CveReport | null;
   /** 0 = nothing suspicious ... 100 = very dangerous. */
   risk_score: number;
   verdict: Verdict;

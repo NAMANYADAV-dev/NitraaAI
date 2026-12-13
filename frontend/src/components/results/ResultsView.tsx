@@ -39,6 +39,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 
 import FindingsList from "@/components/report/FindingsList";
 import CopyMovePanel from "@/components/tools/CopyMovePanel";
+import DevicePanel from "@/components/tools/DevicePanel";
 import ElaPanel from "@/components/tools/ElaPanel";
 import JpegGhostPanel from "@/components/tools/JpegGhostPanel";
 import GradientPanel from "@/components/tools/GradientPanel";
@@ -216,6 +217,7 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
   const panel = {
     overview: <OverviewPanel result={result} onOpen={(id) => select(id)} />,
     metadata: result.metadata ? <MetadataPanel metadata={result.metadata} device={result.device} service={result.service} c2pa={result.c2pa} /> : null,
+    device: <DevicePanel result={result} />,
     location: <LocationPanel result={result} />,
     text: <TextPanel result={result} pinned={textPinned} onPin={setTextPinned} onPoint={setTextPointed} />,
     search: <WebSearchPanel result={result} previewUrl={previewUrl} />,
