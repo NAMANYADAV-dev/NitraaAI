@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-labelledby="t d">
+  <title id="t">NetraAI</title>
+  <desc id="d">NetraAI: image forensics and security intelligence. A photo with numbered evidence tags and a scanning line.</desc>
+  <!-- README banner. Colours are the website's (globals.css): navy ink,
+       teal iris, saffron tags. The scan line and tag pulses are CSS and stop
+       when the viewer asks for reduced motion. -->
+  <style>
+    .scan { animation: scan 4.5s ease-in-out infinite; }
+    .pulse { animation: pulse 2.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+    .p2 { animation-delay: .8s; } .p3 { animation-delay: 1.6s; }
+    @keyframes scan { 0%, 100% { transform: translateY(0); opacity: .9; } 50% { transform: translateY(176px); opacity: .9; } }
+    @keyframes pulse { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(2.4); opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .scan, .pulse { animation: none; } .pulse { opacity: 0; } }
+    text { font-family: "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif; }
+  </style>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0E1630"/>
+      <stop offset="1" stop-color="#14254A"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2E5C8A"/>
+      <stop offset=".55" stop-color="#5E8F9E"/>
+      <stop offset="1" stop-color="#C7A560"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2BB3AC" stop-opacity="0"/>
+      <stop offset="1" stop-color="#2BB3AC" stop-opacity=".55"/>
+    </linearGradient>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path d="M28 0H0V28" fill="none" stroke="#FFFFFF" stroke-opacity=".05"/>
+    </pattern>
+    <clipPath id="photo"><rect x="770" y="62" width="320" height="216" rx="6"/></clipPath>
+  </defs>
+
+  <rect width="1200" height="340" rx="20" fill="url(#bg)"/>
+  <rect width="1200" height="340" rx="20" fill="url(#grid)"/>
+
+  <!-- Logo mark (same as the site icon) -->
+  <g transform="translate(84 92) scale(1.45)">
+    <rect width="64" height="64" rx="14" fill="#FFFFFF" fill-opacity=".06" stroke="#FFFFFF" stroke-opacity=".12"/>
+    <g transform="translate(4 4) scale(0.875)">
+      <rect x="6" y="14" width="52" height="8" fill="#FFFFFF"/>
+      <rect x="38" y="22" width="8" height="30" fill="#FFFFFF"/>
+      <path d="M14 22 v30 M14 30 q12 -6 18 4 v18" fill="none" stroke="#FFFFFF" stroke-width="8"/>
+      <circle cx="12" cy="12" r="9" fill="#2BB3AC" stroke="#0E1630" stroke-width="3"/>
+    </g>
+  </g>
+
+  <!-- Name and tagline -->
+  <text x="196" y="146" font-size="64" font-weight="800" fill="#FFFFFF" letter-spacing="-1">Netra<tspan fill="#2BB3AC">AI</tspan></text>
+  <text x="198" y="186" font-size="22" fill="#C9D2E3">Image forensics &amp; security intelligence</text>
+  <text x="198" y="224" font-size="15" fill="#8C97AD">नेत्र (netra) = “eye” in Sanskrit · 20+ checks · nothing stored</text>
+
+  <!-- Chips -->
+  <g font-size="13" font-weight="600">
+    <g transform="translate(198 252)">
+      <rect width="118" height="30" rx="15" fill="#2BB3AC" fill-opacity=".14" stroke="#2BB3AC" stroke-opacity=".5"/>
+      <text x="59" y="20" text-anchor="middle" fill="#7FD9D3">Edits &amp; clones</text>
+    </g>
+    <g transform="translate(326 252)">
+      <rect width="122" height="30" rx="15" fill="#2BB3AC" fill-opacity=".14" stroke="#2BB3AC" stroke-opacity=".5"/>
+      <text x="61" y="20" text-anchor="middle" fill="#7FD9D3">Hidden data</text>
+    </g>
+    <g transform="translate(458 252)">
+      <rect width="112" height="30" rx="15" fill="#2BB3AC" fill-opacity=".14" stroke="#2BB3AC" stroke-opacity=".5"/>
+      <text x="56" y="20" text-anchor="middle" fill="#7FD9D3">Location</text>
+    </g>
+    <g transform="translate(580 252)">
+      <rect width="132" height="30" rx="15" fill="#2BB3AC" fill-opacity=".14" stroke="#2BB3AC" stroke-opacity=".5"/>
+      <text x="66" y="20" text-anchor="middle" fill="#7FD9D3">Phone security</text>
+    </g>
+  </g>
+
+  <!-- The "photo" being examined -->
+  <g>
+    <rect x="760" y="52" width="340" height="236" rx="10" fill="#FFFFFF"/>
+    <g clip-path="url(#photo)">
+      <rect x="770" y="62" width="320" height="216" fill="url(#sky)"/>
+      <circle cx="1020" cy="112" r="22" fill="#F6D88A" fill-opacity=".9"/>
+      <path d="M770 220 L842 150 L890 190 L952 126 L1040 206 L1090 176 V278 H770 Z" fill="#294B5E"/>
+      <path d="M770 250 L860 206 L930 238 L1010 214 L1090 244 V278 H770 Z" fill="#1A3242"/>
+      <!-- scan line -->
+      <g class="scan">
+        <rect x="770" y="62" width="320" height="34" fill="url(#beam)"/>
+        <rect x="770" y="95" width="320" height="2" fill="#2BB3AC"/>
+      </g>
+    </g>
+    <!-- dashed area + numbered tags -->
+    <rect x="924" y="150" width="78" height="58" rx="4" fill="none" stroke="#FF9F1C" stroke-width="2" stroke-dasharray="6 5"/>
+    <g>
+      <circle class="pulse" cx="1002" cy="150" r="11" fill="#FF9F1C"/>
+      <circle cx="1002" cy="150" r="11" fill="#FF9F1C"/>
+      <text x="1002" y="155" text-anchor="middle" font-size="13" font-weight="800" fill="#0E1630">1</text>
+    </g>
+    <g>
+      <circle class="pulse p2" cx="842" cy="150" r="11" fill="#FF9F1C"/>
+      <circle cx="842" cy="150" r="11" fill="#FF9F1C"/>
+      <text x="842" y="155" text-anchor="middle" font-size="13" font-weight="800" fill="#0E1630">2</text>
+    </g>
+    <g>
+      <circle class="pulse p3" cx="1060" cy="244" r="11" fill="#FF9F1C"/>
+      <circle cx="1060" cy="244" r="11" fill="#FF9F1C"/>
+      <text x="1060" y="249" text-anchor="middle" font-size="13" font-weight="800" fill="#0E1630">3</text>
+    </g>
+  </g>
+
+  <!-- Verdict card -->
+  <g transform="translate(728 232)">
+    <rect width="150" height="72" rx="10" fill="#FFFFFF" stroke="#DDE2EC"/>
+    <text x="14" y="24" font-size="11" font-weight="600" fill="#5A6478">VERDICT</text>
+    <text x="14" y="48" font-size="20" font-weight="800" fill="#9A5B00">Suspicious</text>
+    <rect x="14" y="58" width="122" height="5" rx="2.5" fill="#DDE2EC"/>
+    <rect x="14" y="58" width="72" height="5" rx="2.5" fill="#9A5B00"/>
+  </g>
+</svg>

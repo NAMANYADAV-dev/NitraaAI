@@ -29,6 +29,7 @@ from app.api.routes import analyze, compare, place_guess, place_photos, place_su
 from app.core.client_ip import client_key
 from app.core.config import get_settings
 from app.core.errors import SafeErrorMiddleware, validation_error_handler
+from app.core.origin_guard import OriginGuardMiddleware
 from app.core.rate_limit import RateLimiter, RateLimitMiddleware
 
 settings = get_settings()
@@ -98,6 +99,17 @@ app.add_middleware(
     allow_credentials=False,          # no cookies or logins, so keep it off
     max_age=600,                      # browser may remember the answer 10 min
 )
+
+# ---------------------------------------------------------------------------
+# 0. Origin guard  (core/origin_guard.py)
+# ---------------------------------------------------------------------------
+# CORS above only ASKS the browser to keep other websites out, and some hosts'
+# proxies (Hugging Face Spaces) replace our CORS answer with "every website
+# allowed". This layer checks the request's Origin inside our own server:
+# an /api request from a website not in ALLOWED_ORIGINS gets 403 before
+# anything else runs (no rate-limit count, no upload read, no AI call).
+# Added LAST, so it is the outermost layer and runs first.
+app.add_middleware(OriginGuardMiddleware, allowed_origins=settings.origins_list)
 
 
 # ---------------------------------------------------------------------------
