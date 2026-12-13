@@ -28,6 +28,12 @@
  *     - phone lookup (automatic)   backend/app/services/device/phone_lookup.py (only
  *                                  camera make + model TEXT, no picture; answers
  *                                  kept in memory 7 days per model; daily limit)
+ *     - device facts (automatic)   backend/app/services/device/eol.py (downloads a
+ *                                  whole product list from endoflife.date, e.g.
+ *                                  every iPhone; nothing about the photo is sent;
+ *                                  lists kept 1 day) and device/cves.py (only the
+ *                                  OS name + version text, e.g. "iphone_os 17.2.1",
+ *                                  to NVD; answers kept 1 day per version)
  *     - VirusTotal check (button)  backend/app/services/security/virustotal.py (only
  *                                  the SHA-256 text, never the file; off until
  *                                  pressed; answers kept in memory 1 hour per hash)
@@ -58,7 +64,7 @@ export const metadata: Metadata = {
   description: "What happens to your photo on NetraAI: analysed in memory, never saved, nothing sold or tracked.",
 };
 
-const LAST_UPDATED = "12 December 2026";
+const LAST_UPDATED = "13 December 2026";
 
 const SUMMARY = [
   "Your photo is analysed in our server's memory and then thrown away. It is never written to disk or a database.",
@@ -70,6 +76,8 @@ const SUMMARY = [
   "After an AI place guess, only the guessed place's name or estimated position goes to Wikimedia Commons for photos of that place. Your browser then loads those photos from Wikimedia.",
   "After an AI place guess, only the guessed place's name and city go to Wikipedia for a short summary of that place.",
   "If the photo names the phone or camera that took it, only that name (for example “OPPO CPH1809”) is sent to the same AI service to find when it came out. Never the photo.",
+  "To check whether the phone still gets security updates, our server downloads whole public lists from endoflife.date and searches them itself, so nothing about your photo is sent.",
+  "If the photo states its software version (for example iOS 17.2.1), only that version is sent to NVD, the US government's list of known security bugs. Never the photo or the phone's name.",
   "If you press “Check on VirusTotal”, only the file's fingerprint (its SHA-256, 64 letters and digits) is sent to VirusTotal. Never the photo.",
 ];
 
@@ -249,6 +257,48 @@ export default function PrivacyPage() {
           <p>
             The answer comes from the AI&rsquo;s own knowledge, <strong>not checked online</strong>, so it can be out
             of date, especially for new phones. It never changes the risk score.
+          </p>
+        </Section>
+
+        <Section id="device-facts" title="Security updates and known bugs of the phone">
+          <p>
+            These checks use <strong>no AI and no guessing</strong>: only facts from public lists. They also run{" "}
+            <strong>automatically</strong>, and only when the photo itself names the phone or states its software
+            version.
+          </p>
+          <p>
+            <strong>Security updates.</strong> To tell you whether the phone model and its software still get security
+            updates, our server downloads <strong>a whole public list</strong> from{" "}
+            <Outside href="https://endoflife.date/">endoflife.date</Outside>, for example the list of every iPhone ever
+            made, and searches it <strong>on our server</strong>. So endoflife.date only sees that someone asked for
+            the iPhone list. <strong>Nothing about your photo is sent</strong>: not the model, not the version, not the
+            photo, and the request comes from our server, not from you. A phone is matched only when the photo&rsquo;s
+            model name is exactly a name on the list. Codes such as &ldquo;SM-G991B&rdquo; are not turned into names,
+            so for many Samsung, OPPO and other phones the answer is &ldquo;not found&rdquo; rather than a guess.
+          </p>
+          <p>
+            <strong>Known bugs.</strong> Some photos state the software version the phone ran, for example
+            &ldquo;17.2.1&rdquo; on an iPhone. Then our server sends <strong>only that version text</strong> (such as
+            &ldquo;iOS 17.2.1&rdquo;) to <Outside href="https://nvd.nist.gov/">NVD</Outside>, the US government&rsquo;s
+            National Vulnerability Database run by NIST. <strong>It never sends the photo</strong>, the phone&rsquo;s
+            name or anything about you, and NVD sees the request coming from our server. NVD&rsquo;s answer also shows
+            which bugs are on the{" "}
+            <Outside href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA list of bugs used in
+            real attacks</Outside>. If the photo does not state a version, nothing is sent to NVD.
+          </p>
+          <p>
+            So the same list or version is not asked again and again, our server remembers each answer{" "}
+            <strong>in memory for at most one day</strong>. This is not linked to any photo or to you, and it is gone
+            when the server restarts.
+          </p>
+          <p>
+            <strong>What the results mean.</strong> They describe the phone model or software version{" "}
+            <strong>as it is today</strong>, not which updates that particular phone had installed. &ldquo;Known
+            bugs&rdquo; means bugs that were found in that version and fixed in later versions.{" "}
+            <strong>It does not mean the phone was hacked.</strong> For Android, the phone maker&rsquo;s monthly
+            patches may have fixed some of them, and the photo does not say which. NVD adds version data to new bugs
+            slowly, so the count is a minimum. None of this changes the risk score: an old phone does not make a photo
+            fake.
           </p>
         </Section>
 
