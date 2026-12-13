@@ -2,9 +2,20 @@
  * result-tabs.ts  -  the tabs of the results screen, in ONE place.
  *
  * WHAT IT DOES:
- *   Lists every tab (in order) and which backend tool's findings belong to
- *   it. The sub-navbar, the Overview cards and the findings column all use
- *   this list, so adding a Phase 3 tool later = one new line here.
+ *   TABS lists every tool view (in order) and which backend tool's findings
+ *   belong to it. GROUPS puts those views under six main tabs, so the
+ *   results screen shows six plain questions instead of 22 tool names:
+ *
+ *     Overview       the verdict and every finding
+ *     Camera & file  Metadata, Device, Thumbnail, JPEG quality, Hashes
+ *     Edits          ELA, Noise, Copy-move, JPEG ghosts, Gradient, PCA,
+ *                    Histogram, Colours
+ *     Hidden data    Strings, Hidden pixels, Hidden bits
+ *     Location       Location, Text, Web search
+ *     Compare        compare with a second image
+ *
+ *   A main tab with more than one view shows them as sub-tabs. Adding a
+ *   tool later = one line in TABS and its id in one group.
  */
 
 import type { AnalysisResult } from "@/types/api";
@@ -149,7 +160,7 @@ export const TABS: TabInfo[] = [
           ? "The image is a single flat colour, so there is nothing to split into components."
           : null,
   },
-  { id: "strings", label: "Strings", tool: "strings" },
+  { id: "strings", label: "Files & scripts", tool: "strings" },
   // Never "not applicable": its tab always gives a clear answer for the
   // image ("no hidden pixels, because...") plus a hands-on example.
   { id: "hidden", label: "Hidden pixels", tool: "hidden-pixels" },
@@ -170,4 +181,58 @@ export function tabForTool(tool: string): TabId {
   // the metadata.
   if (tool === "device" || tool === "service" || tool === "c2pa") return "metadata";
   return TABS.find((tab) => tab.tool === tool)?.id ?? "overview";
+}
+
+// ---------------------------------------------------------------------------
+// The six main tabs
+// ---------------------------------------------------------------------------
+
+export type GroupId = "overview" | "file" | "edits" | "hidden" | "place" | "compare";
+
+export interface GroupInfo {
+  id: GroupId;
+  label: string;
+  /** The question this main tab answers, in plain words. */
+  question: string;
+  /** Its views, in sub-tab order (the first one opens by default). */
+  tabs: TabId[];
+}
+
+export const GROUPS: GroupInfo[] = [
+  { id: "overview", label: "Overview", question: "What did NetraAI find?", tabs: ["overview"] },
+  {
+    id: "file",
+    label: "Camera & file",
+    question: "Which camera made it, and what does the file say?",
+    tabs: ["metadata", "device", "thumbnail", "jpeg", "hashes"],
+  },
+  {
+    id: "edits",
+    label: "Edits",
+    question: "Was any part of the picture changed?",
+    tabs: ["ela", "noise", "copymove", "ghosts", "gradient", "pca", "histogram", "colours"],
+  },
+  {
+    id: "hidden",
+    label: "Hidden data",
+    question: "Is anything hidden inside the file?",
+    tabs: ["strings", "hidden", "stego"],
+  },
+  {
+    id: "place",
+    label: "Location",
+    question: "Where was it taken, and where else is it online?",
+    tabs: ["location", "text", "search"],
+  },
+  { id: "compare", label: "Compare", question: "How does it differ from another image?", tabs: ["compare"] },
+];
+
+/** The main tab a view belongs to. */
+export function groupOf(tab: TabId): GroupInfo {
+  return GROUPS.find((group) => group.tabs.includes(tab)) ?? GROUPS[0];
+}
+
+/** The tool view's details by id. */
+export function tabInfo(tab: TabId): TabInfo {
+  return TABS.find((t) => t.id === tab) ?? TABS[0];
 }

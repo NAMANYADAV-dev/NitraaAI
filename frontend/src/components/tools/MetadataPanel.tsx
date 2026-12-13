@@ -53,6 +53,7 @@ import type {
   XmpResult,
 } from "@/types/api";
 
+import { deviceName } from "@/lib/format";
 import ContentCredentialsBox from "./ContentCredentialsBox";
 
 /** One row of the key facts: a label and its value (or "Not recorded"),
@@ -607,7 +608,7 @@ export default function MetadataPanel({
 }) {
   const tagEntries = Object.entries(metadata.tags);
   const device =
-    [metadata.camera_make, metadata.camera_model].filter(Boolean).join(" ") || null;
+    deviceName(metadata.camera_make, metadata.camera_model) || null;
 
   return (
     <section aria-labelledby="metadata-heading" className="rounded-md border border-line bg-surface p-6 sm:p-8">

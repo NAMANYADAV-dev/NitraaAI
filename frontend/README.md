@@ -1,36 +1,38 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# NetraAI website (frontend)
 
-## Getting Started
+This folder is the NetraAI website: Next.js 16, React 19, TypeScript and Tailwind CSS 4.
 
-First, run the development server:
+**Read the main [README](../README.md) first.** It explains what NetraAI does, every check, privacy, settings and how to run the whole project.
 
-```bash
+## Run it
+
+The backend must be running too (see the main README).
+
+```powershell
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. Without settings it talks to the backend at `http://localhost:8000`; to change that, copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_API_URL`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server with live reload |
+| `npm run build` | Production build |
+| `npm run start` | Serve the production build |
+| `npm run lint` | ESLint |
+| `npx tsc --noEmit` | Type check |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Where things are
 
-## Learn More
+| Folder | What is in it |
+|---|---|
+| `src/app/` | Pages: home (`page.tsx`) and `privacy/`; global styles and animations in `globals.css` |
+| `src/components/sections/` | How it works, Beyond the usual tools, About |
+| `src/components/results/` | Results screen, image stage, Download report (PDF / JSON) |
+| `src/components/tools/` | One panel per check (Metadata, ELA, Compare …) |
+| `src/lib/` | Result tabs, tag positions, verdict words, report builders |
+| `src/types/api.ts` | The API's data shapes, kept in step with `backend/app/schemas` |
+| `src/assets/demo/` | Example photos from Unsplash (credits in `CREDITS.md`) |
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`AGENTS.md` here is written by `next dev` for coding assistants.

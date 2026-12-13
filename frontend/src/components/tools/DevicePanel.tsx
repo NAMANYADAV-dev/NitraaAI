@@ -25,6 +25,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
+import { deviceName } from "@/lib/format";
 import type { AnalysisResult, CveItem, CveReport, CveSeverity, SupportEntry, SupportInfo } from "@/types/api";
 
 import { HowToRead, NotApplicable, ToolPanel } from "./PanelParts";
@@ -85,7 +86,7 @@ function PhotoSays({ result }: { result: AnalysisResult }) {
   const model = result.metadata?.camera_model;
   const software = result.device_software;
   const rawSoftware = result.metadata?.software;
-  const phone = [make, model].filter(Boolean).join(" ");
+  const phone = deviceName(make, model);
 
   return (
     <dl className="grid grid-cols-2 gap-x-8">

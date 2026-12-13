@@ -218,6 +218,13 @@ def test_maker_without_a_list(fake):
     assert fake.requests == []
 
 
+def test_brand_already_in_the_model_is_not_repeated(fake):
+    # OPPO writes Make "OPPO" and Model "OPPO Reno10 5G".
+    info = check("OPPO", "OPPO Reno10 5G")
+    assert "no device list for the OPPO Reno10 5G." in info.reason
+    assert "OPPO OPPO" not in info.reason
+
+
 def test_found_phone_without_version_says_so(fake):
     info = check("Google", "Pixel 8")
     assert info.status == "found"

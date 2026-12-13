@@ -4,7 +4,8 @@
  * WHAT IT DOES:
  *   Top row:    the logo with one line about NetraAI, and the same three
  *               links as the navbar (Home, How it works, About).
- *   Bottom row: the copyright with the current year, and the privacy line.
+ *   Bottom row: the copyright with the current year and the credit for the
+ *               home page's example photos (Unsplash), and the privacy line.
  *
  *   No state and no browser actions, so it stays a server component
  *   (no "use client").
@@ -75,7 +76,17 @@ export default async function Footer() {
 
         {/* ---------- bottom row ---------- */}
         <div className="mt-10 flex flex-col gap-2 border-t border-line pt-6 text-sm text-muted sm:flex-row sm:justify-between">
-          <p>&copy; {year} NetraAI</p>
+          <p>
+            &copy; {year} NetraAI &middot; Example photos from{" "}
+            <a
+              href="https://unsplash.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-iris underline-offset-2 hover:underline"
+            >
+              Unsplash
+            </a>
+          </p>
           <p>
             Images are analysed in memory and never saved.{" "}
             <Link href="/privacy" className="font-medium text-iris underline-offset-2 hover:underline">

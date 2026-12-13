@@ -270,6 +270,11 @@ def _find_os(os_version: OsVersion, releases: list[dict]) -> dict | None:
 # ---------------------------------------------------------------------------
 # The public function
 # ---------------------------------------------------------------------------
+def _device_name(make: str, model: str) -> str:
+    """ "OPPO" + "OPPO Reno10 5G" -> "OPPO Reno10 5G": the brand only once."""
+    return model if model.lower().startswith(make.lower()) else f"{make} {model}"
+
+
 async def check_support(
     make: str | None,
     model: str | None,
@@ -305,7 +310,7 @@ async def check_support(
                 reasons.append(f'"{model_text}" is not a name endoflife.date lists (model codes are not translated).')
     elif make_text and model_text:
         # iPads and Macs have no device list (iPadOS itself is checked below).
-        reasons.append(f"endoflife.date has no device list for the {make_text} {model_text}.")
+        reasons.append(f"endoflife.date has no device list for the {_device_name(make_text, model_text)}.")
 
     if os_version is not None:
         releases = await _get_list(os_version.os, client)
