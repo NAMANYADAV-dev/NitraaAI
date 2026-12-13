@@ -5,6 +5,7 @@
  * WHAT IT DOES (desktop / laptop layout):
  *
  *   ┌ case header: file name, size, verdict, risk score, Analyse another ┐
+ *   │              Download report: [Include location] PDF  JSON          │
  *   ├ main tabs:  Overview | Camera & file | Edits | Hidden data | ...   ┤
  *   ├────────────────────────────────┬───────────────────────────────────┤
  *   │ the image (changes with the    │ the main tab's question           │
@@ -77,6 +78,7 @@ import { VERDICT } from "@/lib/verdict";
 import type { AnalysisResult } from "@/types/api";
 
 import ImageStage, { type StageBox, type StageMarker } from "./ImageStage";
+import ReportActions from "./ReportActions";
 import { DEFAULT_MAGNIFIER, type MagnifierSettings } from "@/components/viewer/Magnifier";
 
 interface ResultsViewProps {
@@ -319,6 +321,11 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
           </button>
         </div>
       </header>
+
+      {/* =============== Download report (PDF / JSON, made in the browser) =============== */}
+      <div className="pb-4">
+        <ReportActions result={result} photoSrc={result.preview ?? previewUrl} />
+      </div>
 
       {/* =============== Main tabs (sticky under the navbar) =============== */}
       <div className="sticky top-16 z-10 -mx-6 border-y border-line bg-paper/90 px-6 backdrop-blur">
