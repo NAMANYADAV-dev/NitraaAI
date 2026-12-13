@@ -3,7 +3,7 @@
  * HowItWorks.tsx  -  the "How it works" section (navbar link: 02 How it works).
  *
  * WHAT IT DOES:
- *   An interactive walkthrough that follows ONE photo ("holiday.jpg")
+ *   An interactive walkthrough that follows ONE photo ("dog.jpg")
  *   through the four steps:
  *     LEFT   the four steps as a vertical timeline. Click a step (or use the
  *            arrow keys) to select it; the selected one opens to show its
@@ -29,7 +29,11 @@
  *   A pause button is required for accessibility (WCAG 2.2.2): anything that
  *   moves on its own for more than 5 seconds must be pausable.
  *
- *   NOTE: step 3's tools are added in Phases 2-7; the text says so.
+ *   Step 3's tool list ticks through the checks one by one.
+ *
+ * UNDER IT:
+ *   BeyondTools.tsx: six animated cards on what NetraAI checks beyond the
+ *   usual forensics tools.
  */
 
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
@@ -37,8 +41,10 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 /** How long each step stays open during auto-play, in milliseconds. */
 const STEP_MS = 4500;
 
-import SamplePhoto from "@/components/home/SamplePhoto";
+import DemoPhoto from "@/components/home/DemoPhoto";
+import BeyondTools from "@/components/sections/BeyondTools";
 import LightTable from "@/components/viewer/LightTable";
+import { useReducedMotion } from "@/lib/use-reduced-motion";
 
 /* ======================================================================== */
 /* Small shared pieces                                                      */
@@ -52,9 +58,12 @@ function CheckIcon() {
   );
 }
 
-/** The sample photo as a print lying on the table. */
-function Print({ id, ring = false, width = "w-56 sm:w-64", tilt = "-rotate-2", children }: {
-  id: string;
+/** Where the example "edited" spot is on the dog photo: the ball (% of the photo). */
+const SPOT = { x: 54, y: 50 };
+
+/** The example photo (DemoPhoto "dog") as a print lying on the table.
+ *  `ring` draws the dashed saffron circle around the example edited spot. */
+function Print({ ring = false, width = "w-56 sm:w-64", tilt = "-rotate-2", children }: {
   ring?: boolean;
   width?: string;
   tilt?: string;
@@ -63,7 +72,13 @@ function Print({ id, ring = false, width = "w-56 sm:w-64", tilt = "-rotate-2", c
   return (
     <div className={`relative ${tilt} shrink-0 rounded-[3px] bg-surface p-2 pb-5 shadow-[0_1px_0_#dde2ec,0_16px_32px_-16px_rgb(14_22_48/0.4)]`}>
       <div className="relative overflow-hidden">
-        <SamplePhoto gradientId={id} ring={ring} className={width} />
+        <DemoPhoto name="dog" sizes="(min-width: 640px) 256px, 224px" className={width} />
+        {ring && (
+          <span
+            className="absolute size-12 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-dashed border-tag"
+            style={{ left: `${SPOT.x}%`, top: `${SPOT.y}%` }}
+          />
+        )}
         {children}
       </div>
     </div>
@@ -91,14 +106,14 @@ function DropStage() {
   return (
     <div className="flex flex-col items-center gap-6">
       <div className="relative rounded-sm border-2 border-dashed border-iris/40 bg-iris-soft/40 px-10 py-8">
-        <Print id="hiw-drop" tilt="-rotate-6" />
+        <Print tilt="-rotate-6" />
         {/* the cursor that is dropping it */}
         <svg className="absolute -bottom-3 right-4 text-ink drop-shadow" width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
           <path d="M5 3l14 8-6 1.6L10 19z" stroke="#fff" strokeWidth="1.2" strokeLinejoin="round" />
         </svg>
       </div>
       <p className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium">
-        holiday.jpg &middot; 3.1 MB
+        dog.jpg &middot; 3.1 MB
       </p>
     </div>
   );
@@ -110,7 +125,7 @@ function SafetyStage() {
   return (
     <div className="flex w-full max-w-md flex-col gap-5">
       <div className="rounded-md border border-line bg-surface p-4">
-        <p className="text-xs text-muted">First bytes of holiday.jpg</p>
+        <p className="text-xs text-muted">First bytes of dog.jpg</p>
         {/* Monospace on purpose: these are raw bytes. The first three are
             the JPEG "signature", so they are highlighted. */}
         <p className="mt-2 flex flex-wrap gap-x-2 gap-y-1 font-mono text-sm">
@@ -138,23 +153,44 @@ function SafetyStage() {
   );
 }
 
-/** 3. The photo is scanned; each tool reports its progress. */
+/** How long each tool row in step 3 shows "Checking" before its result. */
+const TOOL_TICK_MS = 520;
+
+/** 3. The photo is scanned; the tools finish one by one (Waiting ->
+ *  Checking -> result). With "reduce motion" all results show at once. */
 function ToolsStage() {
   const tools = [
     { name: "Edits", status: "1 area found", tone: "text-bad", dot: "bg-bad" },
     { name: "Metadata", status: "Done", tone: "text-ok", dot: "bg-ok" },
-    { name: "Location", status: "Checking", tone: "text-iris", dot: "bg-iris animate-pulse" },
-    { name: "Device", status: "Waiting", tone: "text-muted", dot: "bg-line" },
+    { name: "Malware", status: "Clean", tone: "text-ok", dot: "bg-ok" },
+    { name: "Hidden data", status: "None", tone: "text-ok", dot: "bg-ok" },
+    { name: "Device", status: "Updates ended", tone: "text-warn", dot: "bg-warn" },
+    { name: "Location", status: "Address found", tone: "text-ok", dot: "bg-ok" },
   ];
+  const reducedMotion = useReducedMotion();
+  // How many rows have finished. The stage is rebuilt (key) each time the
+  // step opens, so this always starts again from 0.
+  const [done, setDone] = useState(0);
+  useEffect(() => {
+    if (reducedMotion) return;
+    const timer = window.setInterval(() => {
+      setDone((d) => {
+        if (d + 1 >= tools.length) window.clearInterval(timer);
+        return Math.min(d + 1, tools.length);
+      });
+    }, TOOL_TICK_MS);
+    return () => window.clearInterval(timer);
+  }, [reducedMotion, tools.length]);
+  const finished = reducedMotion ? tools.length : done;
   return (
     <div className="flex w-full flex-col items-center gap-6 sm:flex-row sm:justify-center sm:gap-10">
-      <Print id="hiw-scan" ring>
+      <Print ring>
         {/* "Heat" over the edited spot, like an error-level map. */}
         <span
           className="absolute size-20 -translate-x-1/2 -translate-y-1/2 rounded-full mix-blend-multiply"
           style={{
-            left: "51%",
-            top: "41%",
+            left: `${SPOT.x}%`,
+            top: `${SPOT.y}%`,
             background: "radial-gradient(circle, rgb(201 58 43 / 0.55), transparent 70%)",
           }}
         />
@@ -163,15 +199,30 @@ function ToolsStage() {
       </Print>
 
       <ul className="w-full max-w-[15rem] divide-y divide-line rounded-md border border-line bg-surface text-sm">
-        {tools.map((tool) => (
-          <li key={tool.name} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-            <span className="flex items-center gap-2 font-medium">
-              <span className={`size-2 rounded-full ${tool.dot}`} />
-              {tool.name}
-            </span>
-            <span className={`text-xs font-semibold ${tool.tone}`}>{tool.status}</span>
-          </li>
-        ))}
+        {tools.map((tool, index) => {
+          const state = index < finished ? "done" : index === finished ? "checking" : "waiting";
+          return (
+            <li key={tool.name} className="flex items-center justify-between gap-3 px-3.5 py-2">
+              <span className="flex items-center gap-2 font-medium">
+                <span
+                  className={`size-2 rounded-full transition-colors duration-300 ${
+                    state === "done" ? tool.dot : state === "checking" ? "animate-pulse bg-iris" : "bg-line"
+                  }`}
+                />
+                <span className={state === "waiting" ? "text-muted" : ""}>{tool.name}</span>
+              </span>
+              {/* key=state replays the small fade each time the text changes */}
+              <span
+                key={state}
+                className={`stage-in text-xs font-semibold ${
+                  state === "done" ? tool.tone : state === "checking" ? "text-iris" : "text-muted"
+                }`}
+              >
+                {state === "done" ? tool.status : state === "checking" ? "Checking" : "Waiting"}
+              </span>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -186,13 +237,14 @@ function VerdictStage() {
   ];
   return (
     <div className="flex w-full flex-col items-center gap-6 sm:flex-row sm:justify-center sm:gap-10">
-      <Print id="hiw-verdict" ring>
-        <Tag n={1} x={51} y={41} />
-        <Tag n={2} x={82} y={70} />
-        <Tag n={3} x={18} y={22} />
+      <Print ring>
+        <Tag n={1} x={SPOT.x + 9} y={SPOT.y - 14} />
+        <Tag n={2} x={84} y={24} />
+        <Tag n={3} x={16} y={78} />
       </Print>
 
       <div className="w-full max-w-[15rem] rounded-md border border-line bg-surface p-4">
+        <p className="mb-2 text-[11px] font-medium text-muted">Example result</p>
         <p className="font-display text-3xl font-extrabold leading-none tracking-tight text-warn">Suspicious</p>
         <div className="mt-3 flex items-center justify-between text-xs text-muted">
           <span>Risk score</span>
@@ -234,7 +286,7 @@ const STEPS: { title: string; text: string; stage: ReactNode }[] = [
   },
   {
     title: "Forensic checks",
-    text: "Tools scan for edited areas, hidden data, where the photo was taken and which device took it. They are being added one by one.",
+    text: "More than 20 checks look for edited or copied areas, hidden data and malware, the phone and its security updates, and where the photo was taken.",
     stage: <ToolsStage />,
   },
   {
@@ -255,16 +307,7 @@ export default function HowItWorks() {
   const [hovering, setHovering] = useState(false); // mouse over the walkthrough
   const [keyboardInside, setKeyboardInside] = useState(false); // keyboard focus inside
   const [inView, setInView] = useState(false); // section visible on screen
-  const [reducedMotion, setReducedMotion] = useState(false); // system setting
-
-  // Follow the system "reduce motion" setting (and changes to it).
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setReducedMotion(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
+  const reducedMotion = useReducedMotion(); // system "reduce motion" setting
 
   // Only play while at least 30% of the section is on screen, so visitors
   // arrive at step 1 instead of somewhere in the middle.
@@ -477,6 +520,9 @@ export default function HowItWorks() {
           </div>
         </div>
       </div>
+
+      {/* ---------- what NetraAI checks on top of the usual tools ---------- */}
+      <BeyondTools />
     </section>
   );
 }

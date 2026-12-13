@@ -130,13 +130,176 @@ section[id] {
   animation: step-progress var(--step-ms, 4500ms) linear forwards;
 }
 
+/* ---------------------------------------------------------------------
+   "Beyond the usual tools" cards (components/sections/BeyondTools.tsx).
+   Every animated piece has .bt-anim plus one effect class, and reads its
+   delay from --d. The pieces wait, paused at their start state, until the
+   cards scroll into view (data-play="true"). Hovering a card rebuilds its
+   picture, which plays it again.
+   --------------------------------------------------------------------- */
+.bt-anim {
+  animation-delay: var(--d, 0ms);
+  animation-fill-mode: both;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); /* soft ease-out */
+}
+[data-play="false"].bt-anim,
+[data-play="false"] .bt-anim {
+  animation-play-state: paused;
+}
+
+@keyframes bt-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.bt-rise { animation-name: bt-rise; animation-duration: 0.6s; }
+
+@keyframes bt-pop {
+  0% { opacity: 0; transform: scale(0.6); }
+  70% { opacity: 1; transform: scale(1.06); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.bt-pop { animation-name: bt-pop; animation-duration: 0.45s; }
+
+/* A pin dropping onto the photo (it keeps the -50% centring). */
+@keyframes bt-drop {
+  0% { opacity: 0; transform: translate(-50%, -160%) scale(0.8); }
+  60% { opacity: 1; transform: translate(-50%, -40%) scale(1.05); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+.bt-drop { animation-name: bt-drop; animation-duration: 0.55s; }
+
+@keyframes bt-slide {
+  from { opacity: 0; transform: translateX(-14px); }
+  to { opacity: 1; transform: none; }
+}
+.bt-slide { animation-name: bt-slide; animation-duration: 0.5s; }
+
+/* The score dial filling up to its value. */
+@keyframes bt-dial {
+  from { stroke-dashoffset: var(--dial-full); }
+  to { stroke-dashoffset: var(--dial-end); }
+}
+.bt-dial { animation-name: bt-dial; animation-duration: 1.3s; }
+
+/* A number counting up from 0 to --to. @property makes the integer
+   animatable; a browser without it simply shows the end value. */
+@property --bt-n {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+@keyframes bt-count {
+  from { --bt-n: 0; }
+  to { --bt-n: var(--to); }
+}
+.bt-count {
+  animation-name: bt-count;
+  animation-duration: 1.3s;
+  counter-reset: bt-n var(--bt-n);
+}
+.bt-count::after { content: counter(bt-n); }
+
+/* The scanner bar moving down the hex rows and stopping on row 3. */
+@keyframes bt-scanrows {
+  0% { transform: translateY(0); opacity: 0; }
+  10% { opacity: 1; }
+  100% { transform: translateY(40px); opacity: 1; }
+}
+.bt-scanrows {
+  animation-name: bt-scanrows;
+  animation-duration: 1.05s;
+  animation-timing-function: steps(2, jump-none);
+}
+
+/* The bytes of the hidden script turning red. */
+@keyframes bt-hit {
+  from { background: transparent; color: var(--color-muted); }
+  to { background: var(--color-bad); color: #fff; }
+}
+.bt-hit { animation-name: bt-hit; animation-duration: 0.35s; }
+
+/* "WA" in the file name being marked. */
+@keyframes bt-mark {
+  from { background: transparent; }
+  to { background: var(--color-tag); color: var(--color-tag-ink); }
+}
+.bt-mark { animation-name: bt-mark; animation-duration: 0.35s; }
+
+/* One cell of the lowest-bits grid appearing. */
+@keyframes bt-cell {
+  from { opacity: 0; transform: scale(0.3); }
+  to { opacity: 1; transform: none; }
+}
+.bt-cell { animation-name: bt-cell; animation-duration: 0.3s; }
+
+/* The frame around the hidden block. */
+@keyframes bt-frame {
+  from { opacity: 0; transform: scale(1.15); }
+  to { opacity: 1; transform: none; }
+}
+.bt-frame { animation-name: bt-frame; animation-duration: 0.45s; }
+
+/* The photo fading away (privacy card). */
+@keyframes bt-vanish {
+  0%, 30% { opacity: 1; transform: none; filter: none; }
+  100% { opacity: 0; transform: scale(0.85); filter: blur(4px); }
+}
+.bt-vanish { animation-name: bt-vanish; animation-duration: 1.2s; animation-delay: calc(var(--d, 0ms) + 200ms); }
+
+/* A small dot pulsing twice ("used in attacks"). */
+@keyframes bt-ping {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(201 58 43 / 0.5); }
+  50% { box-shadow: 0 0 0 5px rgb(201 58 43 / 0); }
+}
+.bt-ping {
+  animation-name: bt-ping;
+  animation-duration: 1s;
+  animation-iteration-count: 2;
+  animation-fill-mode: none;
+}
+
+/* ---------------------------------------------------------------------
+   About section (components/sections/About.tsx). Uses the .bt-anim
+   timing and data-play gate above.
+   --------------------------------------------------------------------- */
+/* The word नेत्र appearing from left to right, behind the scan line. */
+@keyframes ab-wipe {
+  from { clip-path: inset(-10% 100% -10% 0); }
+  to { clip-path: inset(-10% 0 -10% 0); }
+}
+.ab-wipe { animation-name: ab-wipe; animation-duration: 1s; animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1); }
+
+/* The teal "eye" line crossing the word, then fading out. */
+@keyframes ab-scan {
+  0% { left: 0; opacity: 0; }
+  8% { opacity: 1; }
+  80% { left: 100%; opacity: 1; }
+  100% { left: 100%; opacity: 0; }
+}
+.ab-scan { animation-name: ab-scan; animation-duration: 1.25s; animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1); }
+
+/* The iris ring in the closing panel, turning very slowly. */
+@keyframes ab-spin {
+  to { transform: rotate(360deg); }
+}
+.ab-spin { animation: ab-spin 60s linear infinite; }
+
 /* Honour "reduce motion" for anyone who asked their system for it. */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
-  .scan-once {
-    animation: none;
+  .scan-once,
+  .ab-spin {
+    animation: none !important;
+  }
+  .ab-scan {
+    display: none;
+  }
+  /* The cards show their end state at once, with no waiting. */
+  .bt-anim {
+    animation-delay: 0s !important;
+    animation-play-state: running !important;
   }
   * {
     transition-duration: 0.01ms !important;
