@@ -23,6 +23,10 @@ TOOLS CONNECTED SO FAR:
     Phase 5b: phone lookup (which phone the EXIF make/model is, when it came
              out, its latest software; AI knowledge from Google Gemini,
              only the make/model TEXT is sent, never the image)
+    Phase 5c: device facts, no AI and no guessing: the software version the
+             photo states, support status (endoflife.date, nothing sent
+             about the photo) and known bugs (NVD + CISA, only the version
+             text is sent). Descriptions only: never scored.
     Each new tool is called in step 3 below: it adds its Findings to the
     shared list and stores its full result in its own field.
     Step 4 hands ALL findings to the scoring engine (services/scoring.py),
@@ -41,7 +45,10 @@ from app.core.analysis_gate import Deadline, gate
 from app.core.file_validation import read_upload, validate_image
 from app.core.heif import browser_preview
 from app.schemas.analysis import AnalysisResult, FileInfo
+from app.services.device.cves import CveReport, find_cves
+from app.services.device.eol import SupportInfo, check_support
 from app.services.device.phone_lookup import lookup_device
+from app.services.device.software_version import OsVersion, read_os_version
 from app.services.forensics.copy_move import analyze_copy_move
 from app.services.forensics.digest import analyze_digest
 from app.services.forensics.ela import analyze_ela
@@ -123,6 +130,16 @@ async def _run_tools(data: bytes, file_info: FileInfo) -> AnalysisResult:
     device_task = asyncio.create_task(
         lookup_device(result.metadata.camera_make, result.metadata.camera_model)
     )
+    # Phase 5c - device facts (no AI, no guessing). The software version is
+    # read from the photo's own Software tag (instant, no thread). Then the
+    # support status (endoflife.date) and known bugs (NVD) start NOW too and
+    # run alongside the image tools, so they add (almost) no time.
+    result.device_software = read_os_version(
+        result.metadata.camera_make, result.metadata.camera_model, result.metadata.software
+    )
+    facts_task = asyncio.create_task(
+        _device_facts(result.metadata.camera_make, result.metadata.camera_model, result.device_software)
+    )
     try:
         await _run_forensic_tools(result, data, file_info, run, deadline)
         # Its answer is a description, not evidence: it adds no Findings and
@@ -130,10 +147,13 @@ async def _run_tools(data: bytes, file_info: FileInfo) -> AnalysisResult:
         result.device = await device_task
         # Photo dated before the phone came out? INFO only (an AI date).
         result.findings.extend(check_photo_date(result.metadata.taken_at, result.device))
+        # Also descriptions only: an old phone does not make a photo fake.
+        result.device_support, result.device_cves = await facts_task
     finally:
-        # If a tool failed or the time limit hit (503), stop asking Google.
-        if not device_task.done():
-            device_task.cancel()
+        # If a tool failed or the time limit hit (503), stop the lookups.
+        for task in (device_task, facts_task):
+            if not task.done():
+                task.cancel()
 
     # Step 4: one overall answer from all findings together. Runs last, so
     # every tool's findings are in. Cheap (no image work), so no thread.
@@ -143,6 +163,27 @@ async def _run_tools(data: bytes, file_info: FileInfo) -> AnalysisResult:
     result.verdict_summary = score.summary
     result.verdict_reasons = score.reasons
     return result
+
+
+# Longest the device facts may take in all. They run alongside the image
+# tools, so usually they are done long before; NVD answers are big (7-10 MB)
+# and may take a few seconds. After this, both are cancelled and say
+# "unavailable"; the analysis still finishes normally.
+DEVICE_FACTS_WAIT_S = 25.0
+
+
+async def _device_facts(
+    make: str | None, model: str | None, os_version: OsVersion | None
+) -> tuple[SupportInfo, CveReport]:
+    """Support status + known bugs, both at once. Never raises."""
+    try:
+        return await asyncio.wait_for(
+            asyncio.gather(check_support(make, model, os_version), find_cves(os_version)),
+            timeout=DEVICE_FACTS_WAIT_S,
+        )
+    except asyncio.TimeoutError:
+        slow = "The lookup took too long. Try again later."
+        return SupportInfo(status="unavailable", reason=slow), CveReport(status="unavailable", reason=slow)
 
 
 async def _run_forensic_tools(result: AnalysisResult, data: bytes, file_info: FileInfo, run, deadline: Deadline) -> None:
