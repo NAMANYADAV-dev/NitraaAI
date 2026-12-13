@@ -12,6 +12,7 @@ import type { AnalysisResult } from "@/types/api";
 export type TabId =
   | "overview"
   | "metadata"
+  | "device"
   | "location"
   | "text"
   | "search"
@@ -43,6 +44,20 @@ export interface TabInfo {
 export const TABS: TabInfo[] = [
   { id: "overview", label: "Overview", tool: null },
   { id: "metadata", label: "Metadata", tool: "metadata" },
+  // Device facts (endoflife.date, NVD): descriptions only, they never add
+  // findings. "device-facts" is a tool name no finding uses, so the tab gets
+  // an Overview card with its own one-line summary.
+  {
+    id: "device",
+    label: "Device",
+    tool: "device-facts",
+    notApplicable: (r) =>
+      r.device_support === undefined && r.device_cves === undefined
+        ? "This server does not check devices yet."
+        : r.device_support?.status === "skipped" && !r.device_software
+          ? "The photo names no phone and states no software version, so there is nothing to look up."
+          : null,
+  },
   {
     id: "location",
     label: "Location",

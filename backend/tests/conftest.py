@@ -43,6 +43,21 @@ def no_internet_address_lookup(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_openai_key_from_env_file(monkeypatch):
+    """Tests build Settings() that read backend/.env: an empty OPENAI_API_KEY
+    in the environment wins over it, so the owner's real key never switches
+    a test to OpenAI. Tests about OpenAI pass their own fake key."""
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    # The settings are kept once loaded (maybe before the line above ran):
+    # the OpenAI module gets its own settings with no key.
+    from app.core.config import Settings
+    from app.services import openai_chat
+
+    no_key = Settings(openai_api_key="")
+    monkeypatch.setattr(openai_chat, "get_settings", lambda: no_key)
+
+
+@pytest.fixture(autouse=True)
 def no_internet_gemini(monkeypatch):
     """No test may reach the real Gemini, even with a real key in
     backend/.env: without a client, calls go to a fake server that answers
@@ -65,10 +80,28 @@ def no_internet_device_lookup(monkeypatch):
 def no_internet_place_photos(monkeypatch):
     """No test may reach the real Wikimedia Commons: calls go to a fake that
     answers 503, and kept answers start empty."""
+    from app.api.routes import place_photos as place_photos_route
+
     place_photos.clear_cache()
+    place_photos_route.visitor_limiter.reset()
     monkeypatch.setattr(place_photos, "_transport", httpx.MockTransport(lambda _request: httpx.Response(503)))
     yield
     place_photos.clear_cache()
+    place_photos_route.visitor_limiter.reset()
+
+
+@pytest.fixture(autouse=True)
+def no_internet_wikipedia(monkeypatch):
+    """No test may reach the real Wikipedia: calls get 503, kept answers start empty."""
+    from app.api.routes import place_summary as place_summary_route
+    from app.services.location import wikipedia
+
+    wikipedia.clear_cache()
+    place_summary_route.visitor_limiter.reset()
+    monkeypatch.setattr(wikipedia, "_transport", httpx.MockTransport(lambda _request: httpx.Response(503)))
+    yield
+    wikipedia.clear_cache()
+    place_summary_route.visitor_limiter.reset()
 
 
 @pytest.fixture(autouse=True)
@@ -86,6 +119,26 @@ def no_internet_virustotal(monkeypatch):
         limiter.reset()
     yield
     virustotal.clear_cache()
+
+
+@pytest.fixture(autouse=True)
+def no_internet_device_facts(monkeypatch):
+    """No test may reach the real endoflife.date or NVD: calls go to a fake
+    that answers 503, unless a test puts its own fake in `eol._transport` /
+    `cves._transport`. Both read the DEFAULT settings (not backend/.env), so
+    the owner's real NVD_API_KEY is never used or sent by a test. Kept
+    answers and NVD's request count start empty."""
+    from app.core.config import Settings
+    from app.services.device import cves, eol
+
+    defaults = Settings(_env_file=None)
+    for module in (eol, cves):
+        module.clear_cache()
+        monkeypatch.setattr(module, "_transport", httpx.MockTransport(lambda _request: httpx.Response(503)))
+        monkeypatch.setattr(module, "get_settings", lambda: defaults)
+    yield
+    eol.clear_cache()
+    cves.clear_cache()
 
 
 @pytest.fixture(autouse=True)

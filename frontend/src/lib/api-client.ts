@@ -19,7 +19,7 @@
  *   error handling changes, we fix it here once.
  */
 
-import type { AnalysisResult, ApiError, CompareResult, PlaceGuess, VirusTotalResult } from "@/types/api";
+import type { AnalysisResult, ApiError, CompareResult, PlaceGuess, PlacePhotos, PlaceSummary, VirusTotalResult } from "@/types/api";
 
 /**
  * Backend address. Read from the environment setting NEXT_PUBLIC_API_URL
@@ -105,14 +105,19 @@ export async function analyzeImage(file: File, signal?: AbortSignal): Promise<An
  * Can this server run "Ask AI where this is"? (GET /api/place-guess/available)
  * Any problem = false: the button is simply not shown.
  */
-export async function isPlaceGuessAvailable(signal?: AbortSignal): Promise<boolean> {
+/** Which AI "Ask AI where this is" would send the photo copy to: "openai"
+ * (the site owner's paid key), "gemini" (the free key), or null (not set up). */
+export type PlaceGuessProvider = "openai" | "gemini";
+
+export async function placeGuessProvider(signal?: AbortSignal): Promise<PlaceGuessProvider | null> {
   try {
     const response = await fetch(`${API_URL}/api/place-guess/available`, { signal });
-    if (!response.ok) return false;
-    const body = (await response.json()) as { available?: unknown };
-    return body.available === true;
+    if (!response.ok) return null;
+    const body = (await response.json()) as { available?: unknown; provider?: unknown };
+    if (body.available !== true) return null;
+    return body.provider === "openai" ? "openai" : "gemini";
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -227,4 +232,67 @@ export async function compareImages(first: File, second: File, signal?: AbortSig
   }
   if (!response.ok) throw new ApiRequestError(await readErrorMessage(response), response.status);
   return (await response.json()) as CompareResult;
+}
+
+/**
+ * Photos of an AI-guessed place from Wikimedia Commons (POST /api/place-photos).
+ * Sends ONLY the guess's place name, city and estimated position.
+ * Never throws: problems come back as status "unavailable".
+ */
+export async function findPlacePhotos(
+  guess: { place_name: string | null; city: string | null; latitude: number | null; longitude: number | null },
+  signal?: AbortSignal,
+): Promise<PlacePhotos> {
+  const failed: PlacePhotos = { status: "unavailable", photos: [], searched_by: null, query: null, note: "", source: "Wikimedia Commons" };
+  try {
+    const response = await fetch(`${API_URL}/api/place-photos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        place_name: guess.place_name?.slice(0, 200) ?? null,
+        city: guess.city?.slice(0, 200) ?? null,
+        latitude: guess.latitude,
+        longitude: guess.longitude,
+      }),
+      signal,
+    });
+    return response.ok ? ((await response.json()) as PlacePhotos) : failed;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    return failed;
+  }
+}
+
+/**
+ * A Wikipedia summary of an AI-guessed place (POST /api/place-summary).
+ * Our server sends ONLY the name and city on to Wikipedia; the estimated
+ * position stays with it (for the distance check). Never throws, except
+ * when aborted.
+ */
+export async function findPlaceSummary(
+  guess: { place_name: string | null; city: string | null; latitude: number | null; longitude: number | null },
+  signal?: AbortSignal,
+): Promise<PlaceSummary> {
+  const failed: PlaceSummary = {
+    status: "unavailable", title: null, summary: null, page_url: null, latitude: null, longitude: null,
+    distance_km: null, far_from_guess: false, query: null, note: "", source: "Wikipedia",
+    license: "CC BY-SA 4.0", license_url: "https://creativecommons.org/licenses/by-sa/4.0/",
+  };
+  try {
+    const response = await fetch(`${API_URL}/api/place-summary`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        place_name: guess.place_name?.slice(0, 200) ?? null,
+        city: guess.city?.slice(0, 200) ?? null,
+        latitude: guess.latitude,
+        longitude: guess.longitude,
+      }),
+      signal,
+    });
+    return response.ok ? ((await response.json()) as PlaceSummary) : failed;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    return failed;
+  }
 }

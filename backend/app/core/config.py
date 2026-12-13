@@ -155,7 +155,18 @@ class Settings(BaseSettings):
     # takes images, the fastest 3.5 model. Google renames models: when it
     # does, set GEMINI_MODEL to the new name. Empty = the button is hidden.
     gemini_model: str = "gemini-3.5-flash-lite"
-    # false = never send anything to Gemini, even with a key.
+    # ---- OpenAI instead of Gemini (optional, PAID) -----------------------
+    # When OPENAI_API_KEY is set, "Ask AI where this is" and the phone lookup
+    # use OpenAI; empty = the free Gemini key above. OpenAI bills per use:
+    # the limits below (place_guess_*, device_lookup_daily_limit) also cap
+    # the bill. SecretStr: hidden when printed or logged.
+    openai_api_key: SecretStr = SecretStr("")
+    # A model that reads images and gives JSON answers. gpt-5.6-luna: OpenAI's
+    # cheapest current tier ($0.20 / $1.20 per 1M tokens, checked 2026-12-12),
+    # chosen by the owner; gpt-5.4-mini may recognise more landmarks at ~4x
+    # the price. OpenAI renames models: set OPENAI_MODEL when it does.
+    openai_model: str = "gpt-5.6-luna"
+    # false = never send anything to any AI (Gemini or OpenAI), even with a key.
     place_detection_enabled: bool = True
     # Extra limits for "Ask AI where this is" (api/routes/place_guess.py), on
     # top of RATE_LIMIT, because each one uses the free Gemini quota:
@@ -179,6 +190,14 @@ class Settings(BaseSettings):
     # blocks requests without it).
     wikimedia_contact: str = ""
     wikimedia_api_url: str = "https://commons.wikimedia.org/w/api.php"
+    # Photo searches per visitor (POST /api/place-photos).
+    place_photos_rate_limit: str = "10/minute"
+
+    # ---- Wikipedia summary of the AI-guessed place (location/wikipedia.py)
+    # Uses the same WIKIMEDIA_CONTACT; only the guessed name + city are sent.
+    wikipedia_enabled: bool = True
+    wikipedia_api_url: str = "https://en.wikipedia.org/w/api.php"
+    place_summary_rate_limit: str = "10/minute"
 
     # ---- Optional site-owner API keys -----------------------------------
     # Empty = not configured. Features that need a key check for this.
@@ -195,6 +214,26 @@ class Settings(BaseSettings):
     virustotal_rate_limit: str = "4/minute"          # per visitor
     virustotal_site_minute_limit: str = "4/minute"   # whole site
     virustotal_site_daily_limit: str = "500/day"     # whole site
+
+    # ---- Device intelligence: facts only (Phase 5c, services/device/) ----
+    # Both run with every analysis whose photo names a phone or states its
+    # software version. Nothing is guessed: no version in the photo = no
+    # lookup (the user's rule, 2026-12-13).
+    #
+    # Support status (eol.py): does this phone model / iOS / Android version
+    # still get security updates? We download endoflife.date's WHOLE list for
+    # a product (e.g. every iPhone) and search it here, so NOTHING about the
+    # photo is sent. Free, no key. Lists are kept 1 day.
+    device_support_enabled: bool = True
+    endoflife_api_url: str = "https://endoflife.date/api/v1/products/{product}"
+    # Known security bugs (cves.py): NVD (NIST), with CISA's "actively
+    # exploited" mark. Only the OS name + version text is sent ("iphone_os
+    # 17.2.1"), never the photo or the phone model. Answers are kept 1 day.
+    device_cves_enabled: bool = True
+    nvd_api_url: str = "https://services.nvd.nist.gov/rest/json/cves/2.0"
+    # Optional free key (nvd.nist.gov/developers/request-an-api-key): NVD then
+    # allows 50 requests per 30 s instead of 5. Empty works, just with
+    # "busy, try again" sooner on a busy site. SecretStr: hidden when logged.
     nvd_api_key: SecretStr = SecretStr("")
 
     # ---- Helper values (computed from the settings above) ----------------

@@ -76,6 +76,7 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
+from app.services import openai_chat
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta"
 TIMEOUT_S = 30.0              # the whole guess, both tries included
@@ -85,6 +86,7 @@ MAX_OCR_LINES = 40            # OCR text sent: at most this many lines,
 MAX_OCR_LINE = 120            #   each at most this long,
 MAX_OCR_TOTAL = 2000          #   and this much in total
 MAX_OUTPUT_TOKENS = 1024
+OPENAI_MAX_TOKENS = 4096      # OpenAI counts its reasoning in this too
 THINKING_LEVEL = "MINIMAL"
 MAX_TEXT = 200                # longest name kept from the answer
 MAX_CLUES = 6
@@ -262,9 +264,12 @@ def _number(value: Any, low: float, high: float) -> float | None:
 
 
 def _answer_text(answer: Any) -> tuple[str | None, str | None]:
-    """(the JSON text Gemini wrote, or None; a status if it was refused)."""
+    """(the JSON text the AI wrote, or None; a status if it was refused).
+    Reads Gemini's answer, or OpenAI's (it has "choices")."""
     if not isinstance(answer, dict):
         return None, None
+    if "choices" in answer:
+        return openai_chat.answer_text(answer)
     feedback = answer.get("promptFeedback")
     if isinstance(feedback, dict) and feedback.get("blockReason"):
         return None, "blocked"
@@ -289,7 +294,8 @@ def _answer_text(answer: Any) -> tuple[str | None, str | None]:
 def _parse(answer: Any, model: str, sent: dict[str, Any]) -> PlaceGuess:
     text, refused = _answer_text(answer)
     if refused:
-        return PlaceGuess(status="blocked", reason="Google's safety filter refused this picture.", model=model, **sent)
+        filter_owner = "OpenAI's" if sent.get("source") == openai_chat.SOURCE else "Google's"
+        return PlaceGuess(status="blocked", reason=f"{filter_owner} safety filter refused this picture.", model=model, **sent)
     bad = PlaceGuess(status="unavailable", reason="The AI's answer was not in the expected shape.", model=model, **sent)
     if not text:
         return bad
@@ -360,37 +366,61 @@ def _setup() -> tuple[str, str] | None:
     return key, model
 
 
+def provider() -> Literal["openai", "gemini"] | None:
+    """Which AI the place guess and phone lookup use: OpenAI when its key is
+    set (paid, the owner's choice), else the free Gemini key, else none."""
+    if openai_chat.setup() is not None:
+        return "openai"
+    return "gemini" if _setup() is not None else None
+
+
 def is_available() -> bool:
     """Whether the "Ask AI where this is" button should be shown at all."""
-    return _setup() is not None
+    return provider() is not None
+
+
+async def _ask_openai(jpeg: bytes, ocr_lines: list[str], ai: openai_chat.OpenAISetup,
+                      client: httpx.AsyncClient) -> httpx.Response:
+    question = _request_body(jpeg, ocr_lines, thinking=False)["contents"][0]["parts"][1]["text"]
+    return await openai_chat.ask(
+        client, ai, system=SYSTEM_INSTRUCTION, question=question, schema=ANSWER_SCHEMA,
+        name="place_guess", max_tokens=OPENAI_MAX_TOKENS, jpeg=jpeg,
+    )
 
 
 async def guess_place(data: bytes, ocr_texts: list[str] | None = None,
                       client: httpx.AsyncClient | None = None) -> PlaceGuess:
     """Gemini's guess of where the photo in `data` was taken. `ocr_texts` are
     the lines our OCR read (untrusted). Never raises. `client` is for tests."""
+    openai = openai_chat.setup()
     setup = _setup()
-    if setup is None:
+    if openai is None and setup is None:
         return PlaceGuess(status="disabled", reason="AI place detection is not set up on this server.")
-    key, model = setup
+    model = openai.model if openai else setup[1]
+    source = {"source": openai_chat.SOURCE} if openai else {}
 
     try:
         jpeg, width, height = await asyncio.to_thread(_prepare, data)
     except Exception:                                    # Pillow: unreadable or odd file
-        return PlaceGuess(status="unavailable", reason="This picture could not be prepared for the AI.", model=model)
+        return PlaceGuess(status="unavailable", reason="This picture could not be prepared for the AI.", model=model, **source)
     ocr_lines = _clean_ocr(ocr_texts)
-    sent = {"sent_width": width, "sent_height": height, "sent_text_lines": len(ocr_lines)}
+    sent = {"sent_width": width, "sent_height": height, "sent_text_lines": len(ocr_lines), **source}
+
+    async def call(http: httpx.AsyncClient) -> httpx.Response:
+        if openai:
+            return await _ask_openai(jpeg, ocr_lines, openai, http)
+        return await _ask(jpeg, ocr_lines, model, setup[0], http)
 
     try:
         if client is None:
             async with httpx.AsyncClient(timeout=TIMEOUT_S, follow_redirects=False, transport=_transport) as own:
-                response = await asyncio.wait_for(_ask(jpeg, ocr_lines, model, key, own), TIMEOUT_S)
+                response = await asyncio.wait_for(call(own), TIMEOUT_S)
         else:
-            response = await asyncio.wait_for(_ask(jpeg, ocr_lines, model, key, client), TIMEOUT_S)
+            response = await asyncio.wait_for(call(client), TIMEOUT_S)
     except (asyncio.TimeoutError, httpx.HTTPError):
         return PlaceGuess(status="unavailable", reason="The AI did not answer in time.", model=model, **sent)
 
-    # Google's error texts are never passed on: they could echo what we sent.
+    # The AI service's error texts are never passed on: they could echo what we sent.
     if response.status_code == 429:
         return PlaceGuess(status="busy", reason="The AI is busy right now. Try again later.", model=model, **sent)
     if response.status_code != 200:                      # 400 bad request/key, 403, 404 model, 5xx

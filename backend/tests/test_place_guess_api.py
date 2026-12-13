@@ -75,13 +75,13 @@ def ask(client, data: bytes, ocr_text: str | None = None, name: str = "my-home-s
 def test_available_when_set_up(client, fake):
     response = client.get("/api/place-guess/available")
     assert response.status_code == 200
-    assert response.json() == {"available": True}
+    assert response.json() == {"available": True, "provider": "gemini"}
 
 
 @pytest.mark.parametrize("change", [{"gemini_api_key": ""}, {"gemini_model": ""}, {"place_detection_enabled": False}])
 def test_not_available_when_not_set_up(client, monkeypatch, change):
     use_settings(monkeypatch, **change)
-    assert client.get("/api/place-guess/available").json() == {"available": False}
+    assert client.get("/api/place-guess/available").json() == {"available": False, "provider": None}
 
 
 # ------------------------------------------------------------ the guess --

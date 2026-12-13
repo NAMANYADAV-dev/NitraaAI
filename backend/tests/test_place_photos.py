@@ -146,6 +146,7 @@ def test_photos_are_found_with_credit():
     assert [p.title for p in result.photos] == ["Golden Temple at night", "Harmandir Sahib"]
     photo = result.photos[0]
     assert photo.thumb_url.startswith("https://upload.wikimedia.org/")
+
     assert photo.page_url.startswith("https://commons.wikimedia.org/wiki/")
     assert photo.author == "Jane & Co"
     assert photo.license == "CC BY-SA 4.0"
@@ -306,6 +307,8 @@ def test_tiny_or_unknown_sizes_are_skipped(width, height):
     "http://upload.wikimedia.org/x.jpg",                       # not https
     "https://upload.wikimedia.org.evil.example/x.jpg",
     "https://user@upload.wikimedia.org/x.jpg",
+    "https://thumb.wikimedia.org.evil.example/x.jpg",
+    "https://wikimedia.org/x.jpg",
     "https://upload.wikimedia.org:8443/x.jpg",
     "javascript:alert(1)",
     "//upload.wikimedia.org/x.jpg",
@@ -527,3 +530,21 @@ def test_nothing_to_search_with_is_skipped(search):
     fake = FakeWikimedia()
     assert one(fake, **search).status == "skipped"
     assert fake.requests == []
+
+
+def test_thumbnails_from_the_thumb_host_are_kept():
+    # Wikimedia serves thumbnails of big originals from thumb.wikimedia.org.
+    thumb = "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d7/Golden.jpg/500px-Golden.jpg"
+    result = one(FakeWikimedia(named=answer(page("File:Golden Temple.jpg", thumb=thumb, index=1))), place_name="Golden Temple")
+    assert result.status == "found" and result.photos[0].thumb_url == thumb
+
+
+@pytest.mark.parametrize(("artist", "expected"), [
+    ('<span lang="en">Unknown author</span> <span>Unknown author</span>', "Unknown author"),
+    ("Jane Jane", "Jane"),
+    ("Jane Doe", "Jane Doe"),
+    ("Anna Anna Anna", "Anna Anna Anna"),
+])
+def test_author_said_twice_is_said_once(artist, expected):
+    fake = FakeWikimedia(named=answer(page("File:Golden Temple.jpg", artist=artist, index=1)))
+    assert one(fake, place_name="Golden Temple").photos[0].author == expected

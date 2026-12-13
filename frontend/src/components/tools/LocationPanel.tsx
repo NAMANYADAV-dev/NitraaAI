@@ -23,6 +23,7 @@
 import dynamic from "next/dynamic";
 import { useState } from "react";
 
+import { agreement, distanceKm, formatDistance } from "@/lib/geo";
 import type { AddressResult, AnalysisResult, GpsResult, PlaceGuess } from "@/types/api";
 
 import { HowToRead, NotApplicable, Stat, ToolPanel } from "./PanelParts";
@@ -238,6 +239,11 @@ export default function LocationPanel({ result }: { result: AnalysisResult }) {
       {/* ---- 4. The AI place guess, only after the user agrees ---- */}
       <PlaceGuessCard result={result} hasGpsMap={hasPosition} onGuess={setGuess} />
 
+      {/* ---- 4b. GPS vs the AI's guess (worked out here, nothing is sent) ---- */}
+      {hasPosition && guess && guess.latitude !== null && guess.longitude !== null && (
+        <CrossCheck km={distanceKm(latitude, longitude, guess.latitude, guess.longitude)} />
+      )}
+
       {/* ---- 5. The numbers ---- */}
       <dl className="mt-6 grid grid-cols-2 gap-x-8 gap-y-4">
         {hasPosition && (
@@ -279,5 +285,42 @@ export default function LocationPanel({ result }: { result: AnalysisResult }) {
         file can see this place. Remove the location before sharing photos publicly.
       </HowToRead>
     </ToolPanel>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// GPS vs the AI's guess
+// ---------------------------------------------------------------------------
+const CROSS_CHECK = {
+  same: {
+    tone: "border-ok/40 bg-ok/5",
+    title: "The GPS and the AI agree",
+    text: "The AI, looking only at the picture, placed it where the GPS says it was taken. That supports the GPS position.",
+  },
+  near: {
+    tone: "border-line bg-paper",
+    title: "The GPS and the AI point to the same area",
+    text: "Close, but not the same spot: normal, since the AI only estimates from what it sees.",
+  },
+  far: {
+    tone: "border-warn/40 bg-warn/5",
+    title: "The GPS and the AI disagree",
+    text: "Either the GPS position was changed or added later, or the AI is wrong (it often is with look-alike places). Compare the picture with the map and the photos of the guessed place before trusting either.",
+  },
+} as const;
+
+function CrossCheck({ km }: { km: number }) {
+  const look = CROSS_CHECK[agreement(km)];
+  return (
+    <section className={`mt-4 rounded-md border px-5 py-4 ${look.tone}`} aria-labelledby="location-cross-check" role="status">
+      <h3 id="location-cross-check" className="font-display text-base font-bold text-ink">
+        {look.title}: {formatDistance(km)} apart
+      </h3>
+      <p className="mt-1 text-sm leading-relaxed text-ink">{look.text}</p>
+      <p className="mt-2 text-xs text-muted">
+        Worked out in your browser from the GPS position and the AI&apos;s estimate; nothing was sent for it. It does
+        not change the risk score.
+      </p>
+    </section>
   );
 }

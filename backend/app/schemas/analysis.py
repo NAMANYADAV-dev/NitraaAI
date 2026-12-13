@@ -25,7 +25,10 @@ from enum import Enum
 from pydantic import BaseModel, Field
 
 from app.schemas.finding import Finding
+from app.services.device.cves import CveReport
+from app.services.device.eol import SupportInfo
 from app.services.device.phone_lookup import DeviceInfo
+from app.services.device.software_version import OsVersion
 from app.services.forensics.copy_move import CopyMoveResult
 from app.services.forensics.service_traces import ServiceTracesResult
 from app.services.forensics.digest import DigestResult
@@ -146,6 +149,19 @@ class AnalysisResult(BaseModel):
     # Phase 5b - which phone the EXIF make/model is (AI knowledge, may be out
     # of date). A description only: it adds no findings and never scores.
     device: DeviceInfo | None = None
+
+    # Phase 5c - device intelligence, FACTS ONLY (no AI, no guessing).
+    # The iOS / iPadOS / Android version the photo's own metadata states
+    # ("17.2.1"), or None when the photo does not say it.
+    device_software: OsVersion | None = None
+    # Does that phone model / software version still get security updates?
+    # (endoflife.date; nothing about the photo is sent.)
+    device_support: SupportInfo | None = None
+    # Known security bugs in that software version, and which ones are used
+    # in real attacks (NVD + CISA). Only the version text is sent.
+    # Both describe the device: they add no findings and never score - an
+    # old phone does not make a photo fake.
+    device_cves: CveReport | None = None
 
     # Overall risk: 0 = nothing suspicious ... 100 = very dangerous.
     # `ge`/`le` make Pydantic reject numbers outside 0-100.

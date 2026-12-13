@@ -15,7 +15,8 @@ HOW IT SEARCHES (Wikimedia Commons Action API, free, no key):
     2. Otherwise, or when that finds nothing usable: a text search for the
        place name + city (generator=search), best match first.
     Only real photos are kept: JPEG / PNG / WebP, not maps, logos, flags or
-    diagrams, with a thumbnail on upload.wikimedia.org.
+    diagrams, with a thumbnail on Wikimedia's own image hosts
+    (upload.wikimedia.org, or thumb.wikimedia.org for big originals).
 
 STATUS:
     found        at least one photo
@@ -30,7 +31,7 @@ PRIVACY:
     position rounded to about 100 m, is sent - never the user's photo,
     its GPS, its file name or anything about the visitor. The call is made
     by our server, so Wikimedia does not see the visitor's IP address here.
-    (Their browser does load the thumbnails from upload.wikimedia.org,
+    (Their browser does load the thumbnails from Wikimedia's image hosts,
     which the privacy page must say.)
 
 WIKIMEDIA'S RULES (wikitech.wikimedia.org/wiki/Robot_policy and the
@@ -81,7 +82,8 @@ MAX_LICENSE = 60
 CACHE_SIZE = 500
 CACHE_TTL_S = 24 * 3600.0     # a kept answer is forgotten after one day
 PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"}
-THUMB_HOST = "upload.wikimedia.org"
+# Wikimedia's image hosts: big originals get their thumbnails from thumb.*.
+THUMB_HOSTS = ("upload.wikimedia.org", "thumb.wikimedia.org")
 PAGE_HOST = "commons.wikimedia.org"
 # Words in a file name that mean "not a photo of the place".
 NOT_A_PHOTO = re.compile(
@@ -97,7 +99,7 @@ class PlacePhoto(BaseModel):
     """One photo from Wikimedia Commons, with what its licence asks us to show."""
 
     title: str                     # "Golden Temple at night" (from the file name)
-    thumb_url: str                 # https://upload.wikimedia.org/...
+    thumb_url: str                 # https://upload.wikimedia.org/... or thumb.wikimedia.org
     thumb_width: int | None = None
     thumb_height: int | None = None
     page_url: str                  # the file's page on commons.wikimedia.org
@@ -213,7 +215,15 @@ def _query(place_name: str | None, city: str | None) -> str | None:
 def _strip_html(value: Any) -> str | None:
     if not isinstance(value, str):
         return None
-    return _clean_text(html.unescape(re.sub(r"<[^>]*>", " ", value)), MAX_AUTHOR)
+    text = _clean_text(html.unescape(re.sub(r"<[^>]*>", " ", value)), MAX_AUTHOR)
+    # Wikimedia's HTML sometimes holds the same words twice ("Unknown author
+    # Unknown author"): keep one.
+    if text:
+        words = text.split(" ")
+        half = len(words) // 2
+        if len(words) % 2 == 0 and half and words[:half] == words[half:]:
+            text = " ".join(words[:half])
+    return text
 
 
 def _https_on(url: Any, host: str) -> str | None:
@@ -262,7 +272,7 @@ def _photo(page: Any) -> PlacePhoto | None:
     width, height = info.get("width"), info.get("height")
     if not (isinstance(width, int) and isinstance(height, int) and min(width, height) >= MIN_SIDE):
         return None
-    thumb = _https_on(info.get("thumburl"), THUMB_HOST)
+    thumb = next((url for host in THUMB_HOSTS if (url := _https_on(info.get("thumburl"), host))), None)
     page_url = _https_on(info.get("descriptionurl"), PAGE_HOST)
     if not thumb or not page_url:
         return None

@@ -3,14 +3,16 @@
  * PlaceGuessCard.tsx  -  "Ask AI where this is", inside the Location tab.
  *
  * WHAT IT DOES:
- *   Lets the user ask Google's Gemini AI to guess where the photo was taken,
+ *   Lets the user ask an AI to guess where the photo was taken: Google's
+ *   Gemini (the free key), or OpenAI when the site owner set a paid OpenAI
+ *   key (the server says which, so the notice names the right company),
  *   from what it shows (buildings, signs, script, plants) plus the text our
  *   OCR read. The answer is ALWAYS shown as an AI guess, never as a fact.
  *
  * NOTHING IS SENT UNTIL THE USER AGREES, in two clicks:
  *   1. "Ask AI where this is" only OPENS the notice: what will be sent, and
- *      that Google's free service may keep it to train its AI.
- *   2. "Send to Google Gemini" sends it. "Cancel" sends nothing.
+ *      and what that company may keep (PROVIDERS below).
+ *   2. "Send to Google Gemini" / "Send to OpenAI" sends it. "Cancel" sends nothing.
  *   The privacy page (app/privacy/page.tsx, section "ai") promises exactly
  *   this - change both together.
  *
@@ -36,8 +38,11 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import { ApiRequestError, askWhereThisIs, isPlaceGuessAvailable } from "@/lib/api-client";
+import { ApiRequestError, askWhereThisIs, placeGuessProvider, type PlaceGuessProvider } from "@/lib/api-client";
 import { useAnalysisStore } from "@/store/analysis-store";
+
+import PlacePhotos from "./PlacePhotos";
+import PlaceSummary from "./PlaceSummary";
 import type { AnalysisResult, PlaceGuess } from "@/types/api";
 
 const GpsMap = dynamic(() => import("./GpsMap"), {
@@ -60,11 +65,38 @@ const CONFIDENCE = {
 /** Why there is no place, in our own words (the server's `reason` is a fallback). */
 const NO_GUESS: Record<Exclude<PlaceGuess["status"], "found">, string> = {
   unknown: "The AI could not tell where this photo was taken. Ordinary streets, rooms and close-ups often show too little.",
-  busy: "The AI is busy right now (the free daily limit may be used up). Please try again later.",
-  blocked: "Google's safety filter would not look at this picture, so there is no guess.",
+  busy: "The AI is busy right now (its daily limit may be used up). Please try again later.",
+  blocked: "The AI's safety filter would not look at this picture, so there is no guess.",
   unavailable: "The AI service did not answer. Please try again in a moment.",
   disabled: "AI place detection is not set up on this server.",
 };
+
+/** What the notice says about each AI company. Keep in step with the
+ *  privacy page (section "ai"). */
+const PROVIDERS = {
+  gemini: {
+    company: "Google",
+    product: "Google\u2019s Gemini AI",
+    send: "Send to Google Gemini",
+    keeps: (
+      <>
+        We use Google&apos;s free service: <strong>Google may keep it to improve and train its AI</strong>, and people
+        at Google may look at it.
+      </>
+    ),
+  },
+  openai: {
+    company: "OpenAI",
+    product: "OpenAI\u2019s AI",
+    send: "Send to OpenAI",
+    keeps: (
+      <>
+        This site uses OpenAI&apos;s paid service: OpenAI says it <strong>does not use it to train its AI</strong>, but
+        may keep it for up to 30 days to check for abuse.
+      </>
+    ),
+  },
+} as const;
 
 const button =
   "rounded-md px-4 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-iris";
@@ -88,6 +120,7 @@ interface PlaceGuessCardProps {
 export default function PlaceGuessCard({ result, hasGpsMap, onGuess }: PlaceGuessCardProps) {
   const file = useAnalysisStore((s) => s.file);
   const [step, setStep] = useState<Step>("checking");
+  const [provider, setProvider] = useState<PlaceGuessProvider>("gemini");
   const [guess, setGuess] = useState<PlaceGuess | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showMap, setShowMap] = useState(false);
@@ -99,8 +132,10 @@ export default function PlaceGuessCard({ result, hasGpsMap, onGuess }: PlaceGues
   // Is the feature set up on this server? Asked once; any problem = hidden.
   useEffect(() => {
     const check = new AbortController();
-    isPlaceGuessAvailable(check.signal).then((available) => {
-      if (!check.signal.aborted) setStep(available ? "idle" : "off");
+    placeGuessProvider(check.signal).then((which) => {
+      if (check.signal.aborted) return;
+      if (which) setProvider(which);
+      setStep(which ? "idle" : "off");
     });
     return () => check.abort();
   }, []);
@@ -151,8 +186,8 @@ export default function PlaceGuessCard({ result, hasGpsMap, onGuess }: PlaceGues
             Ask AI where this is
           </button>
           <p className="mt-2 text-xs leading-relaxed text-muted">
-            Google&apos;s Gemini AI can guess the place from what the photo shows, such as buildings, signs and their
-            script. You will see what is sent before anything leaves.
+            {PROVIDERS[provider].product} can guess the place from what the photo shows, such as buildings, signs and
+            their script. You will see what is sent before anything leaves.
           </p>
         </div>
       )}
@@ -161,11 +196,11 @@ export default function PlaceGuessCard({ result, hasGpsMap, onGuess }: PlaceGues
       {step === "confirm" && (
         <div className="mt-2 rounded-md border border-warn/40 bg-warn/5 px-5 py-4" role="group" aria-labelledby="place-guess-notice">
           <h4 id="place-guess-notice" ref={noticeHeading} tabIndex={-1} className="font-semibold text-ink outline-none">
-            Before you send this photo to Google
+            Before you send this photo to {PROVIDERS[provider].company}
           </h4>
           <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink">
             <li>
-              Our server sends Google <strong>a smaller copy of the picture with its hidden data removed</strong> (no GPS
+              Our server sends {PROVIDERS[provider].company} <strong>a smaller copy of the picture with its hidden data removed</strong> (no GPS
               position, camera details or file name)
               {ocrLines.length > 0 && (
                 <>
@@ -174,15 +209,12 @@ export default function PlaceGuessCard({ result, hasGpsMap, onGuess }: PlaceGues
               )}
               .
             </li>
-            <li>
-              We use Google&apos;s free service: <strong>Google may keep it to improve and train its AI</strong>, and
-              people at Google may look at it.
-            </li>
+            <li>{PROVIDERS[provider].keeps}</li>
             <li>Do not send private photos, such as photos of people, documents or the inside of a home.</li>
           </ul>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <button type="button" onClick={send} className={`${button} bg-iris text-white hover:bg-iris/90`}>
-              Send to Google Gemini
+              {PROVIDERS[provider].send}
             </button>
             <button type="button" onClick={cancel} className={`${button} border border-line bg-surface text-ink hover:bg-paper`}>
               Cancel
@@ -298,6 +330,10 @@ function Answer({ guess }: { guess: PlaceGuess }) {
           </a>
         </p>
       )}
+
+      {/* Wikipedia about the named place, then free photos of it (only the guess is sent). */}
+      <PlaceSummary guess={guess} />
+      <PlacePhotos guess={guess} />
 
       <p className="mt-4 text-xs leading-relaxed text-muted">
         <strong className="text-ink">This is a guess by AI, not a fact.</strong> It can be wrong or name the wrong

@@ -32,11 +32,12 @@ KEY_PATTERNS = {
 
 
 def test_keys_are_hidden_when_printed():
-    settings = Settings(gemini_api_key=KEY, virustotal_api_key=KEY, nvd_api_key=KEY)
+    settings = Settings(gemini_api_key=KEY, openai_api_key=KEY, virustotal_api_key=KEY, nvd_api_key=KEY)
     for text in (str(settings), repr(settings), str(settings.model_dump())):
         assert KEY not in text
     assert settings.gemini_api_key.get_secret_value() == KEY             # still usable in code
     assert Settings(_env_file=None).gemini_api_key.get_secret_value() == ""   # default: empty = not configured
+    assert Settings(_env_file=None).openai_api_key.get_secret_value() == ""
 
 
 def tracked_files() -> list[Path]:
