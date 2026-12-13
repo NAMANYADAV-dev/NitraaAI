@@ -122,6 +122,26 @@ def no_internet_virustotal(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_internet_device_facts(monkeypatch):
+    """No test may reach the real endoflife.date or NVD: calls go to a fake
+    that answers 503, unless a test puts its own fake in `eol._transport` /
+    `cves._transport`. Both read the DEFAULT settings (not backend/.env), so
+    the owner's real NVD_API_KEY is never used or sent by a test. Kept
+    answers and NVD's request count start empty."""
+    from app.core.config import Settings
+    from app.services.device import cves, eol
+
+    defaults = Settings(_env_file=None)
+    for module in (eol, cves):
+        module.clear_cache()
+        monkeypatch.setattr(module, "_transport", httpx.MockTransport(lambda _request: httpx.Response(503)))
+        monkeypatch.setattr(module, "get_settings", lambda: defaults)
+    yield
+    eol.clear_cache()
+    cves.clear_cache()
+
+
+@pytest.fixture(autouse=True)
 def no_real_ocr(monkeypatch):
     """Every upload now runs OCR. If Tesseract is installed on this PC, each
     API test would spend seconds reading text, and results would depend on

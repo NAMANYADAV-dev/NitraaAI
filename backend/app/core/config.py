@@ -214,6 +214,26 @@ class Settings(BaseSettings):
     virustotal_rate_limit: str = "4/minute"          # per visitor
     virustotal_site_minute_limit: str = "4/minute"   # whole site
     virustotal_site_daily_limit: str = "500/day"     # whole site
+
+    # ---- Device intelligence: facts only (Phase 5c, services/device/) ----
+    # Both run with every analysis whose photo names a phone or states its
+    # software version. Nothing is guessed: no version in the photo = no
+    # lookup (the user's rule, 2026-12-13).
+    #
+    # Support status (eol.py): does this phone model / iOS / Android version
+    # still get security updates? We download endoflife.date's WHOLE list for
+    # a product (e.g. every iPhone) and search it here, so NOTHING about the
+    # photo is sent. Free, no key. Lists are kept 1 day.
+    device_support_enabled: bool = True
+    endoflife_api_url: str = "https://endoflife.date/api/v1/products/{product}"
+    # Known security bugs (cves.py): NVD (NIST), with CISA's "actively
+    # exploited" mark. Only the OS name + version text is sent ("iphone_os
+    # 17.2.1"), never the photo or the phone model. Answers are kept 1 day.
+    device_cves_enabled: bool = True
+    nvd_api_url: str = "https://services.nvd.nist.gov/rest/json/cves/2.0"
+    # Optional free key (nvd.nist.gov/developers/request-an-api-key): NVD then
+    # allows 50 requests per 30 s instead of 5. Empty works, just with
+    # "busy, try again" sooner on a busy site. SecretStr: hidden when logged.
     nvd_api_key: SecretStr = SecretStr("")
 
     # ---- Helper values (computed from the settings above) ----------------
