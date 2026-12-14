@@ -110,6 +110,62 @@ Reads text inside the image with **Tesseract on our own server** (local, free, n
 - **PDF case report** with hashes, timestamps and findings, for investigation use.
 - **Case history**: saved analyses (optional login).
 
+### Core intelligence upgrade (added 2026-12-14)
+Five new features, built in this order:
+
+| # | Feature | Type | What it does | Notes |
+|---|---|---|---|---|
+| 1 | **Forensic heatmap** | Measurement | Merges ELA, noise, copy-move, JPEG ghost and PCA maps into one "suspicious areas" overlay with an opacity slider. | Biggest upgrade for least work: all the inputs already exist. Normalise each map, then combine with weights. |
+| 2 | **Advanced image quality assessment** | Measurement | Blur and sharpness (Laplacian variance), noise level, compression level, no-reference scores (BRISQUE / NIQE), also per region. | A pasted region often has different sharpness or blur from the rest. |
+| 3 | **SAM 2 segmentation** | Helper | The user clicks an object; SAM 2 cuts it out; ELA, noise and quality checks run on that region and are compared with the background. | On click only (a few seconds on CPU). Use the smallest SAM 2 model. |
+| 4 | **Object detection** | AI estimate | Labels objects (person, car, sign board ...) with boxes and confidence. Feeds OCR, location clues and SAM 2. | ⚠️ Ultralytics YOLO is **AGPL-3.0**. Either accept AGPL for the project or use an Apache-2.0 model such as **RT-DETR**. Decide before building. |
+| 5 | **CLIP image understanding** | AI estimate | Image tags and "find similar images" search next to pHash. | Never used for "is this fake?". Search and tags only. |
+
+**Rules for AI-estimate (guess-based) features** (user's decision 2026-12-14; replaces the 2026-12-13 "no guess features" rule):
+1. **Test before shipping.** Keep our own test set (real photos plus AI-made and edited images). A model ships only if it scores well on it, and the site shows the tested accuracy ("tested on X images, Y% correct").
+2. **Ensemble where possible.** When 2-3 models disagree, show "Unsure" instead of forcing a verdict.
+3. **Allowed to abstain.** Show a result only when calibrated confidence is high; otherwise say "Not sure".
+4. **Never in the risk score.** AI estimates have their own section, labelled **"AI estimate, not proof"**. Only measurements change the verdict (same rule as the Gemini place guess).
+5. **Back it with evidence.** Pair each guess with real checks where they exist (AI-image guess + C2PA + AI-tool metadata signatures; object labels + OCR).
+6. **Show why.** Give a heatmap or the clues the model used so the user can judge.
+
+**Libraries (user's decision 2026-12-14):** both. Measurements (heatmap, quality, CFA, PRNU, timeline, sun check) stay **NumPy only**. AI-estimate features use **ONNX Runtime + downloaded models**, kept as an optional install so the NumPy-only checks still work without them.
+
+**Hosting impact:** the backend runs on the free Hugging Face Spaces CPU tier. Heavy models (SAM 2, CLIP) run only on the user's click, load lazily, are exported to ONNX and run with ONNX Runtime, and have a timeout. Expect the Docker image to grow by about 1-2 GB.
+
+**Skills needed:** PyTorch → ONNX export and ONNX Runtime on CPU; loading models from Hugging Face; NumPy (masks, map normalising and merging, quality metrics); lazy model loading, caching and timeouts in FastAPI; keeping the Docker image small; frontend canvas overlays (boxes, masks, heatmap with opacity slider) and click-to-select a point for SAM 2.
+
+### Advanced forensics upgrade (Phase 8, added 2026-12-14)
+Five more checks, built in this order. All of them feed the Phase 7 forensic heatmap.
+
+| # | Feature | Type | What it does | Notes |
+|---|---|---|---|---|
+| 1 | **CFA / demosaicing analysis** | Measurement | A real camera sensor leaves a fixed colour-filter (Bayer) interpolation pattern. Finds regions where that pattern is missing: pasted areas and most AI-made images. | Easiest of the five. Works best on original or high-quality files; after heavy compression or resizing it says "not enough data". |
+| 2 | **Image splicing detection** | Measurement + AI estimate | Combines existing checks (ELA, noise, JPEG ghosts, CFA) with an ML localisation model (e.g. TruFor, CAT-Net) to mark regions pasted from another image. | ⚠️ Many splicing models are research or non-commercial licences only: check the licence before using one. The ML map follows the AI-estimate rules. |
+| 3 | **PRNU analysis (camera match)** | Measurement | PRNU is a camera sensor's fingerprint. The user uploads about 20+ reference photos from the claimed camera; we build its fingerprint and check whether the photo matches (PCE score). Without references, only a weak in-image consistency check is possible. | Strongest proof of "this camera took this photo". WhatsApp and Instagram compression and resizing destroy PRNU, so say so. Reference photos are not stored. |
+| 4 | **AI-generated image detection** | AI estimate | Estimates whether the whole image was made by an AI generator. | Comes back under the AI-estimate rules (test set, more than one model, "Unsure", never in the risk score). Paired with C2PA, AI-tool metadata signatures and the CFA check. Detectors get weaker on new generators, so retest regularly. |
+| 5 | **AI inpainting detection** | AI estimate | Finds areas that were erased and filled in by AI (object removal, generative fill) and shows them on the heatmap. | Hardest; the ML part is still research-grade. Inpainted regions lose noise, CFA and PRNU traces, so the measurements back it up. |
+
+**Real-world limit:** most uploads come from WhatsApp, Instagram or screenshots: recompressed and resized. PRNU, CFA and inpainting traces get weak. Each check must detect this and say **"image too compressed for this check"** instead of giving a wrong result.
+
+**Test datasets:** public splicing and inpainting sets (CASIA, Columbia, Coverage, DEFACTO) plus our own real and AI-made photos, used to measure accuracy before each AI-estimate check ships.
+
+**Skills needed:** signal processing (wavelet denoising, Wiener filters, noise residuals, correlation and PCE); statistics (CFA periodicity tests, thresholds, false-positive rates); ML integration (ONNX models, licence checks); dataset building and evaluation; frontend reference-photo upload for PRNU and region overlays on the heatmap.
+
+### Investigation and reporting upgrade (Phase 9, added 2026-12-14)
+Six features, built in this order. The first three need no ML and no new heavy libraries. Three of them upgrade something that already exists.
+
+| # | Feature | Already have | Type | What it adds |
+|---|---|---|---|---|
+| 1 | **Evidence timeline** | XMP edit history in the Metadata tab | Measurement | One timeline of every date: EXIF taken / digitised / modified, GPS time, XMP edits, C2PA, file date, phone launch date, software release date, "first seen online" (from reverse search, later). Flags impossible orders such as "modified before taken". |
+| 2 | **Explainable forensic reports** | PDF + JSON export | Measurement | Each finding says **what we checked, what we found, why it matters, how sure we are, and what could cause a false alarm**. Heatmap crops in the PDF, a methods appendix with tool versions. An optional AI plain-language summary is labelled "AI-generated" and never changes the verdict. |
+| 3 | **Chain of custody** | SHA-256 in the Digest tab | Measurement | A custody record: file hash at upload, server time (UTC), tool versions, every step taken. The report is signed (Ed25519) so any change is detectable, plus a free trusted timestamp (RFC 3161, e.g. freetsa.org). **No images are stored, only hashes.** Full multi-user custody needs the Phase 6 login and database. |
+| 4 | **Scene classification + sun check** | No | AI estimate + measurement | Indoor/outdoor, day/night, scene type (Places365-style model, licence to check). Cross-checked with metadata: EXIF says 11 PM but the scene is bright daylight → flag. **Sun position check:** from GPS + time, calculate where the sun should be (pure math) and compare with the scene. |
+| 5 | **Landmark second opinion** | Gemini "Ask AI where this is" button | AI estimate | A local model (can reuse Phase 7 CLIP) gives a second place guess without sending anything to Google. Agreement raises confidence; disagreement shows "Unsure". |
+| 6 | **Reverse image search results in-app** | Clean copy + 4 buttons (Lens, Bing, Yandex, TinEye) | Facts (URLs) | Showing results inside NetraAI needs a paid API (SerpAPI, TinEye), so it is bring-your-own-key only, with consent, because the photo has to be put online briefly. Adds the "first seen online" date to the timeline. |
+
+**Skills needed:** date parsing across all metadata formats; digital signatures (Ed25519 with Python `cryptography`); RFC 3161 timestamp requests; sun-position math (solar azimuth and elevation); scene and landmark models in ONNX (same NumPy-only open question as Phases 7-8); frontend timeline component, PDF layout with images, custody log view; clear "why it matters / what could be wrong" text for every finding type.
+
 ---
 
 ## 3. Tech stack
@@ -252,6 +308,9 @@ Main API endpoints (all return `Finding` lists plus tool-specific data):
 | **5c. Device intelligence** | Phone model detection, launch date and age, software support status (endoflife.date), CVE lookup (NVD + CISA KEV + vendor bulletins), photo-date vs launch-date cross-check. |
 | **5d. Bring-your-own-key settings** | Settings panel (OpenAI / Anthropic / Gemini / VirusTotal keys), per-request key header, key test button, AI summary and place-guess features, prompt-injection safe prompts. |
 | **6. Reports and accounts** | Risk score engine, PDF case report, login, saved case history, deploy (Vercel). |
+| **7. Core intelligence upgrade** | Forensic heatmap → advanced image quality assessment → SAM 2 region analysis → object detection (after the licence choice) → CLIP tags and similar-image search. AI-estimate features follow the rules in section 2. |
+| **8. Advanced forensics** | CFA / demosaicing → image splicing → PRNU camera match (reference photos) → AI-generated image detection → AI inpainting detection. Each check says "too compressed" when it cannot work; AI estimates follow the rules in section 2. |
+| **9. Investigation and reporting** | Evidence timeline → explainable reports → chain of custody (signed report + trusted timestamp) → scene classification + sun check → landmark second opinion → reverse search results in-app (bring-your-own-key). |
 
 ---
 
