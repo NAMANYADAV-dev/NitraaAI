@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NetraAI — Engine architecture</title>
+<!--
+  architecture.html  -  how the NetraAI engine works, as a diagram with arrows.
+
+  WHAT IT SHOWS:
+    Every part of the engine as a box, and an arrow for every connection:
+    which part sends what to which. Left to right: browser -> security gate
+    -> file facts -> forensic tools -> heatmap / scoring / result -> results
+    screen and reports -> on-click extras -> outside services.
+    Solid = built today. Dashed and coloured = planned Phases 7, 8, 9.
+    Orange dotted = an AI estimate (shown, never scored).
+
+  HOW TO USE: open this file in a browser.
+    - Hover or click a box: its arrows light up, everything else fades, and
+      the panel lists what it receives and what it sends.
+    - "Show labels" writes what travels on each arrow.
+    - "Trace an upload" lights up the path of one photo step by step.
+    - "Built today / Planned only" filters the boxes.
+
+  KEEP IT TRUE: tool order and data passed between tools come from
+  backend/app/api/routes/analyze.py, tabs from frontend/src/lib/result-tabs.ts,
+  planned parts from PLAN.md. Update the DATA section when they change.
+-->
+<style>
+  :root {
+    --paper: #f7f8fc; --surface: #ffffff; --ink: #0e1630; --muted: #5a6478;
+    --line: #dde2ec; --iris: #0b7a75; --iris-soft: #e3f3f2; --tag: #ff9f1c;
+    --p7: #5b4bc4; --p7-soft: #eeebfb;
+    --p8: #b5367a; --p8-soft: #fbeaf3;
+    --p9: #9a5b00; --p9-soft: #fdf1df;
+    --ext: #46546e; --ext-soft: #eef1f6;
+    --stg: #0e7490; --stg-soft: #e2f4f8;
+    --ai: #d97706; --edge: #9aa3b5;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--paper); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         display: flex; flex-direction: column; }
+  header { padding: 18px 24px 10px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  h1 { margin: 0 0 2px; font-size: 22px; }
+  h1 span { color: var(--iris); }
+  .sub { color: var(--muted); margin: 0 0 12px; font-size: 13.5px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: var(--surface); padding: 6px 12px; font: inherit; color: var(--muted); cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--iris); color: #fff; }
+  .btn { border: 1px solid var(--iris); background: var(--surface); color: var(--iris); border-radius: 8px;
+         padding: 6px 12px; font: inherit; cursor: pointer; }
+  .btn:hover { background: var(--iris-soft); }
+  .btn[aria-pressed="true"] { background: var(--iris); color: #fff; }
+  .zoom { display: inline-flex; gap: 4px; }
+  .zoom button { width: 32px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--muted); margin-left: auto; }
+  .legend svg { vertical-align: -2px; margin-right: 5px; }
+
+  #canvas { flex: 1; overflow: auto; position: relative; cursor: grab; }
+  #canvas.dragging { cursor: grabbing; }
+  svg#diagram { display: block; }
+
+  /* groups and nodes */
+  .grp rect.frame { fill: var(--surface); stroke: var(--line); stroke-width: 1; }
+  .grp.planned rect.frame { fill: #fbfbfe; stroke-dasharray: 5 4; }
+  .grp.outside rect.frame { fill: var(--ext-soft); }
+  .grp text.title { font-size: 11px; font-weight: 600; letter-spacing: .05em; fill: var(--muted); text-transform: uppercase; }
+  .node { cursor: pointer; }
+  .node rect { stroke-width: 1.2; rx: 7; }
+  .node text { font-size: 12.5px; fill: var(--ink); pointer-events: none; }
+  .node .ai { font-size: 9.5px; font-weight: 700; fill: var(--ai); }
+  .node .aibg { fill: #fff4e0; }
+  .node.built rect.box { fill: var(--surface); stroke: var(--iris); }
+  .node.built rect.bar { fill: var(--iris); }
+  .node.ext rect.box { fill: #fff; stroke: var(--ext); }
+  .node.ext rect.bar { fill: var(--ext); }
+  .node.p7 rect.box { fill: var(--p7-soft); stroke: var(--p7); stroke-dasharray: 4 3; }
+  .node.p7 rect.bar { fill: var(--p7); }
+  .node.p8 rect.box { fill: var(--p8-soft); stroke: var(--p8); stroke-dasharray: 4 3; }
+  .node.p8 rect.bar { fill: var(--p8); }
+  .node.p9 rect.box { fill: var(--p9-soft); stroke: var(--p9); stroke-dasharray: 4 3; }
+  .node.p9 rect.bar { fill: var(--p9); }
+  .node.stg rect.box { fill: var(--stg-soft); stroke: var(--stg); stroke-dasharray: 4 3; }
+  .node.stg rect.bar { fill: var(--stg); }
+  .node.report rect.box { fill: #fdece6; stroke: #e4572e; stroke-width: 1.6; }
+  .node.report rect.bar { fill: #e4572e; }
+  .node.report text { font-weight: 600; fill: #8a2a10; }
+  .node.score rect.box { fill: #e7efff; stroke: #2563eb; stroke-width: 1.6; }
+  .node.score rect.bar { fill: #2563eb; }
+  .node.score text { font-weight: 600; fill: #1e3a8a; }
+  .node.key rect.box { fill: #fef6d8; stroke: #c99700; stroke-width: 2.4; stroke-dasharray: none; }
+  .node.key rect.bar { fill: #c99700; }
+  .node.key text { font-weight: 700; }
+  .node.key.score rect.box { fill: #e7efff; stroke: #c99700; }
+  .node:hover rect.box { stroke-width: 2.2; }
+  .node.sel rect.box { stroke-width: 2.6; }
+
+  .fxdot circle { stroke: #fff; stroke-width: 1.2; }
+  .fxdot text, .mnum { font-size: 9.5px !important; font-weight: 700; fill: #fff !important; }
+  .maths .mframe { fill: var(--surface); stroke: var(--line); }
+  .maths .mtitle { font-size: 11px; font-weight: 600; letter-spacing: .05em; fill: var(--muted); }
+  .maths .mrow { cursor: pointer; }
+  .maths .mhit { fill: transparent; }
+  .maths .mrow:hover .mhit, .maths .mrow.on .mhit { fill: var(--paper); stroke: var(--line); }
+  .maths .mname { font-size: 12.5px; font-weight: 600; fill: var(--ink); }
+  .maths .mwhere { font-size: 11px; fill: var(--muted); }
+  .maths .mnote { font-size: 11px; fill: var(--muted); font-style: italic; }
+  svg.focus .maths { opacity: 1 !important; }
+  #panel .keybox { background: #fef6d8; border: 1px solid #e8c95a; border-radius: 8px; padding: 6px 9px; }
+  #panel .fxbig { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: #fff; font-size: 11px; font-weight: 700; vertical-align: 1px; }
+
+  /* edges */
+  .edge path { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+  .edge.p7 path { stroke: var(--p7); stroke-dasharray: 6 4; }
+  .edge.p8 path { stroke: var(--p8); stroke-dasharray: 6 4; }
+  .edge.p9 path { stroke: var(--p9); stroke-dasharray: 6 4; }
+  .edge.ai path { stroke: var(--ai); stroke-dasharray: 2 4; stroke-width: 1.8; }
+  .edge.ext path { stroke: var(--ext); }
+  .edge.stg path { stroke: var(--stg); stroke-dasharray: 6 4; }
+  .edge.score path { stroke: #2563eb; stroke-width: 1.8; }
+  .edge.report path { stroke: #e4572e; stroke-width: 1.6; }
+  .edge.core path { stroke: var(--iris); stroke-width: 2; }
+  .edge .lbl { display: none; }
+  .labels .edge .lbl, .edge.hl .lbl { display: block; }
+  .lbl rect { fill: var(--paper); stroke: var(--line); }
+  .lbl text { font-size: 10.5px; fill: var(--ink); }
+
+  /* focus mode */
+  svg.focus .node, svg.focus .edge { opacity: .14; transition: opacity .2s; }
+  svg.focus .node.hl, svg.focus .edge.hl { opacity: 1; }
+  svg.focus .edge.hl path { stroke-width: 2.6; }
+  .hidden { display: none; }
+
+  /* detail panel */
+  #panel { position: fixed; right: 18px; bottom: 18px; width: 330px; max-height: 60vh; overflow: auto;
+           background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+           box-shadow: 0 8px 28px rgba(14,22,48,.14); padding: 14px 16px; font-size: 13.5px; }
+  #panel h3 { margin: 0 0 4px; font-size: 16px; }
+  #panel .badges { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 8px; }
+  #panel .badge { font-size: 11px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
+  #panel p { margin: 0 0 8px; }
+  #panel code { font-size: 12px; background: var(--paper); padding: 1px 5px; border-radius: 4px; word-break: break-all; }
+  #panel h4 { margin: 10px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  #panel ul { margin: 0; padding-left: 0; list-style: none; }
+  #panel li { margin: 2px 0; }
+  #panel li a { color: var(--iris); cursor: pointer; text-decoration: none; }
+  #panel li a:hover { text-decoration: underline; }
+  #panel li small { color: var(--muted); }
+  #panel .close { float: right; border: 0; background: none; font-size: 18px; cursor: pointer; color: var(--muted); }
+  #panel .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Netra<span>AI</span> — how the engine works</h1>
+  <p class="sub">Every arrow is a real connection: what one part sends to the next. <b>Gold ★ boxes are the key parts</b>: the ones that decide the verdict most. Blue Σ boxes are the new score engine:
+     each section scores itself, the Score combiner mixes them, then the Risk score engine gives the verdict.
+     Orange arrows carry each section's full data into the <b>All section data</b> hub, which feeds the PDF, JSON, explainable findings and chain of custody.
+     Coloured numbered dots on the Σ boxes show which <b>score maths</b> each one uses (list in the lower-right box).
+     <b>Build order: the score engine first</b>, then Phases 7, 8 and 9, so every new tool plugs straight into its Σ section. The new <b>Steganography</b> box has six engines; the tools already built in Hidden data feed them instead of being built again. Every tool also reads the
+     trusted bytes from the security gate; the arrows between tools show the extra data they pass on.
+     <b>Hover or click any box</b> to see only its connections.</p>
+  <div class="toolbar">
+    <div class="seg" role="group" aria-label="Show">
+      <button data-show="all" aria-pressed="true">All</button>
+      <button data-show="built" aria-pressed="false">Built today</button>
+      <button data-show="planned" aria-pressed="false">Planned only</button>
+    </div>
+    <button class="btn" id="keyonly" aria-pressed="false">★ Key parts</button>
+    <button class="btn" id="labels" aria-pressed="false">Show labels</button>
+    <button class="btn" id="trace">▶ Trace an upload</button>
+    <span class="zoom"><button class="btn" id="zout" title="Zoom out">−</button><button class="btn" id="zfit" title="Fit">Fit</button><button class="btn" id="zin" title="Zoom in">+</button></span>
+    <div class="legend">
+      <span><svg width="16" height="12"><rect x="1" y="1" width="14" height="10" rx="3" fill="#fef6d8" stroke="#c99700" stroke-width="2"/></svg>★ Key part</span>
+      <span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#0b7a75" stroke-width="2"/></svg>Built</span>
+      <span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#5b4bc4" stroke-width="2" stroke-dasharray="6 4"/></svg>Phase 7</span>
+      <span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#b5367a" stroke-width="2" stroke-dasharray="6 4"/></svg>Phase 8</span>
+      <span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#9a5b00" stroke-width="2" stroke-dasharray="6 4"/></svg>Phase 9</span>
+      <span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#0e7490" stroke-width="2" stroke-dasharray="6 4"/></svg>Steganography upgrade</span>
+      <span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#d97706" stroke-width="2" stroke-dasharray="2 4"/></svg>AI estimate (never scored)</span>
+      <span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#46546e" stroke-width="2"/></svg>Outside service</span>
+      <span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#2563eb" stroke-width="2.4"/></svg>New score engine (Σ)</span>
+      <span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#e4572e" stroke-width="2.4"/></svg>Section data → reports (new)</span>
+    </div>
+  </div>
+</header>
+
+<div id="canvas"><svg id="diagram" xmlns="http://www.w3.org/2000/svg"></svg></div>
+
+<aside id="panel" aria-live="polite">
+  <h3>Start here</h3>
+  <p class="muted">Click <b>Upload</b> on the far left, then follow the arrows. Or press <b>▶ Trace an upload</b>.</p>
+</aside>
+
+<script>
+/* =====================================================================
+   DATA
+   s (status): built | p7 | p8 | p9 | ext | score (new two-layer score engine, planned)
+   span: true  = the box fills the whole row (the blue section scores)
+   k (kind):   measure (can change the verdict) | view (picture only) |
+               info (describes, never scores) | ai (AI estimate, never
+               scored) | guard (security) | ext (outside service)
+   ===================================================================== */
+const W = 2110, H = 1270;
+const GROUPS = [
+  // ---- column 1: browser
+  { id: "g_browser", title: "Browser (Next.js)", x: 20, y: 60, w: 170, cols: 1, nodes: [
+    { id: "upload", n: "Upload photo", s: "built", k: "info", f: "components/upload/UploadDropzone.tsx", d: "The user drops, pastes or picks a photo. It goes straight to FastAPI (Vercel rejects bodies over ~4.5 MB)." },
+    { id: "refs", n: "Reference photos", s: "p8", k: "info", f: "planned", d: "For PRNU camera match: the user uploads ~20+ photos from the claimed camera. Not stored." },
+  ]},
+  // ---- column 2: security gate
+  { id: "g_gate", title: "Security gate", x: 230, y: 60, w: 170, cols: 1, nodes: [
+    { id: "origin", n: "Origin guard", s: "built", k: "guard", f: "core/origin_guard.py", d: "Refuses /api requests from websites not in ALLOWED_ORIGINS." },
+    { id: "rate", n: "Rate limit", s: "built", k: "guard", f: "core/rate_limit.py · client_ip.py", d: "Per-visitor request limits on every route." },
+    { id: "validate", key: "Stops dangerous or fake files before anything else runs: the first line of defence.", n: "File validation", s: "built", k: "guard", f: "core/file_validation.py", d: "Size limit, magic-byte type check (never the extension), pixel-count limit against decompression bombs." },
+    { id: "gate", n: "Analysis gate", s: "built", k: "guard", f: "core/analysis_gate.py", d: "A few analyses at once and a time limit per analysis; otherwise a polite 503 'busy'. Protects the 2-CPU free server." },
+  ]},
+  // ---- column 3: file facts + location
+  { id: "g_facts", title: "File facts (run first)", x: 440, y: 60, w: 190, cols: 1, nodes: [
+    { id: "digest", key: "The SHA-256 is the file's identity: it catches a fake extension, and VirusTotal and the chain of custody are built on it.", n: "Digest (hashes)", s: "built", k: "measure", f: "forensics/digest.py", d: "MD5 / SHA-1 / SHA-256 and the extension-vs-real-type check." },
+    { id: "metadata", key: "The source of most findings (editing software, dates, camera) and the input for device facts, C2PA, GPS and the timeline.", n: "Metadata", s: "built", k: "measure", f: "forensics/metadata.py · xmp.py · maker_notes.py · iptc_icc.py · jpeg_comment.py · composite.py", d: "EXIF, XMP (with edit history), MakerNotes, IPTC, ICC, JPEG comment: camera, software, dates, GPS." },
+    { id: "jpegq", n: "JPEG quality", s: "built", k: "measure", f: "forensics/jpeg_quality.py", d: "Last save quality from the quantization tables." },
+    { id: "preview", n: "HEIC/TIFF preview", s: "built", k: "info", f: "core/heif.py", d: "A JPEG copy the browser can show, for HEIC and TIFF uploads." },
+    { id: "sc_facts", fx: [1, 5], n: "Σ File & metadata", s: "score", k: "measure", span: true, f: "planned · score engine layer 1", d: "Layer 1. Collects the findings of Digest and Metadata (fake extension, editing software, missing or odd tags) and the evidence timeline's impossible date orders. Gives a 0-100 section score + coverage (how many of its checks could run)." },
+  ]},
+  { id: "g_loc", title: "Location", x: 440, y: 300, w: 190, cols: 1, nodes: [
+    { id: "gps", n: "GPS from EXIF", s: "built", k: "measure", f: "location/exif_gps.py", d: "Position for the map and the GPS-clock vs camera-clock check." },
+    { id: "ocr", n: "OCR (Tesseract)", s: "built", k: "info", f: "location/ocr.py", d: "Text in the photo (English, Hindi, Punjabi), read on our own server." },
+    { id: "sc_loc", fx: [1, 5], n: "Σ Location score", s: "score", k: "measure", span: true, f: "planned · score engine layer 1", d: "Layer 1. GPS clock vs camera clock today; planned: GPS time zone vs EXIF OffsetTime (timezonefinder) and 'GPS in the sea' / country mismatch (Shapely + Natural Earth). OCR is a clue only and adds nothing." },
+  ]},
+  { id: "g_extloc", title: "Outside", x: 440, y: 470, w: 190, cols: 1, outside: true, nodes: [
+    { id: "nominatim", n: "OSM Nominatim", s: "ext", k: "ext", d: "Turns the position into an address. Gets the position rounded to ~100 m, never the image." },
+  ]},
+  // ---- column 4: forensic tools
+  { id: "g_prov", title: "Provenance", x: 680, y: 40, w: 400, cols: 2, nodes: [
+    { id: "service", n: "Service traces", s: "built", k: "info", f: "forensics/service_traces.py", d: "Did it pass through WhatsApp, Facebook, Telegram…? INFO only." },
+    { id: "c2pa", key: "Signed proof of who made the image and what was done to it: the strongest provenance evidence there is.", n: "C2PA credentials", s: "built", k: "measure", f: "security/c2pa_check.py", d: "Signed Content Credentials, verified locally; never fetches anything." },
+    { id: "sc_prov", fx: [1, 5], n: "Σ Provenance score", s: "score", k: "measure", span: true, f: "planned · score engine layer 1", d: "Layer 1. Content Credentials that no longer match the picture, or that name an AI tool. Service traces are INFO and add nothing here; they feed the combiner's reliability instead." },
+  ]},
+  { id: "g_edit", title: "Edit detection", x: 680, y: 163, w: 400, cols: 2, nodes: [
+    { id: "ela", n: "ELA", s: "built", k: "measure", f: "forensics/ela.py", d: "Re-save at quality 90; areas that change differently. Hotspots get saffron markers." },
+    { id: "thumb", key: "A preview that does not match the picture is direct proof the photo was changed after it was taken.", n: "Thumbnail mismatch", s: "built", k: "measure", f: "forensics/thumbnail.py", d: "Does the EXIF preview match the picture?" },
+    { id: "noise", n: "Noise", s: "built", k: "measure", f: "forensics/noise.py", d: "Smooth islands in the sensor grain (healed, blurred, pasted)." },
+    { id: "copymove", key: "Finds a region pasted elsewhere in the same photo: strong, hard-to-fake evidence of editing.", n: "Copy-move", s: "built", k: "measure", f: "forensics/copy_move.py", d: "A part of the photo appearing twice. Slowest tool, 1-4 s." },
+    { id: "ghosts", key: "Shows an area saved at a different JPEG quality: a classic sign of a pasted region.", n: "JPEG ghosts", s: "built", k: "measure", f: "forensics/jpeg_ghost.py", d: "Areas saved at a different JPEG quality before the rest." },
+    { id: "histogram", n: "Histogram", s: "built", k: "measure", f: "forensics/histogram.py", d: "The 'comb' of a brightness/contrast edit; clipping." },
+    { id: "gradient", n: "Luminance gradient", s: "built", k: "view", f: "forensics/luminance_gradient.py", d: "Picture of light direction. A view only, never scores." },
+    { id: "pca", n: "PCA", s: "built", k: "view", f: "forensics/pca.py", d: "Colour components where a pasted area may stand out. A view only." },
+    { id: "sc_edit", fx: [1, 5], n: "Σ Edit detection score", s: "score", k: "measure", span: true, f: "planned · score engine layer 1", d: "Layer 1. ELA, thumbnail, noise, copy-move, JPEG ghosts, histogram, plus the new measured tools: image quality, CFA and the measured part of the splicing map. Each tool has its own weight (tuned on test images). Gradient and PCA are views and add nothing." },
+  ]},
+  { id: "g_hidden", title: "Hidden data", x: 680, y: 397, w: 400, cols: 2, nodes: [
+    { id: "strings", key: "Finds data hidden after the end of the image (ZIP, code): can decide a 'Malicious' verdict.", n: "Strings", s: "built", k: "measure", f: "forensics/strings.py · trailer.py", d: "Readable text in text blocks and after the end of the image." },
+    { id: "payload", key: "Finds PHP / JS / shell code hidden in metadata: the web-shell-in-image attack, 'Malicious' on its own.", n: "Payload scan", s: "built", k: "measure", f: "forensics/payload_scan.py", d: "PHP / JS / shell / base64 hidden in metadata or comments." },
+    { id: "hiddenpx", n: "Hidden pixels", s: "built", k: "measure", f: "forensics/hidden_pixels.py", d: "Pictures kept under fully transparent pixels." },
+    { id: "sc_hidden", fx: [1, 5], n: "Σ Hidden data score", s: "score", k: "measure", span: true, f: "planned · score engine layer 1", d: "Layer 1. Strings after the end of the image, payloads (code in metadata), hidden pixels. Steganography now has its own box and score below." },
+  ]},
+  { id: "g_stego", title: "Steganography · 6 engines (upgrade planned)", x: 680, y: 557, w: 400, cols: 2, nodes: [
+    { id: "stego", n: "LSB tests (today)", s: "built", k: "measure", f: "forensics/stego.py", d: "Built today: bit planes, chi-square and RS analysis (lossless files only; JPEG gets bit planes but no test). Not rebuilt: it becomes the base of the Pixel and Statistical engines." },
+    { id: "st_view", n: "Viewer filters", s: "stg", k: "view", f: "planned · canvas, in the browser", d: "StegSolve-style views on the Hidden data tab: every bit plane per channel, XOR of two planes, random colour map, one channel at a time. Ideas from StegSolve; the Java tool itself is not used. A picture to look at; never scores." },
+    { id: "st_meta", n: "Metadata engine", s: "stg", k: "measure", f: "planned · reuses metadata.py · xmp.py · jpeg_comment.py · iptc_icc.py", d: "Looks in every text field (EXIF, XMP, IPTC, JPEG comment, PNG tEXt/zTXt/iTXt) for hidden data: long base64 or hex blocks, high-entropy text, fields far bigger than normal. Our modules already read what ExifTool would, so ExifTool is not needed." },
+    { id: "st_struct", n: "Structure engine", s: "stg", k: "measure", f: "planned · reuses file_structure.py · trailer.py", d: "Walks the file's own structure: PNG chunks (unknown chunks, wrong CRC, data after IEND), JPEG segments (oversize APPn, data after EOI), and binwalk-style signature carving for ZIP / RAR / 7z / PDF / ELF / PE files hidden INSIDE the file. Written in Python: binwalk itself is never run on uploads (its extractor had a remote-code bug, CVE-2022-4510)." },
+    { id: "st_pixel", n: "Pixel engine", s: "stg", k: "measure", f: "planned · NumPy · grows stego.py + hidden_pixels.py", d: "zsteg-style extraction: reads the lowest 1-2 bits in every channel order (R, G, B, A, RGB, BGR...), row and column order, bits MSB- or LSB-first, and keeps any result that starts with a file signature or reads as text. Lossless files only. Our own NumPy code, no Ruby. Extracted bytes go to the Payload engine." },
+    { id: "st_stat", n: "Statistical engine", s: "stg", k: "measure", f: "planned · NumPy · grows stego.py", d: "Today: chi-square and RS. Adds Sample Pairs Analysis (SPA, more accurate than RS), a StegExpose-style mix of the three, and a test for LSB matching (±1 embedding), which chi-square and RS miss. Says 'signs of hidden bits' with an estimated share, never 'a message was found'." },
+    { id: "st_freq", n: "Frequency engine", s: "stg", k: "measure", f: "planned · NumPy · JPEG DCT coefficients", d: "Closes the JPEG gap (today no JPEG test runs). Reads the quantized DCT coefficients and tests for JSteg / OutGuess (chi-square on coefficient pairs) and F5 (calibration: crop 4 px, re-compress, compare the histograms). Signs only, never proof." },
+    { id: "st_payload", key: "Turns extracted bytes into proof: a real file or code pulled out of the image is evidence, not a statistical sign.", n: "Payload engine", s: "stg", k: "measure", f: "planned · reuses payload_scan.py · strings.py", d: "Checks every byte the other engines pull out: file type by magic bytes, entropy (encrypted or compressed?), PHP / JS / shell code, readable text. Steghide data needs its password: an optional 'try my password' box comes later, never password cracking on the server." },
+    { id: "sc_stego", fx: [1, 5], n: "Σ Steganography score", s: "score", k: "measure", span: true, f: "planned · score engine layer 1", d: "Layer 1. Statistical and Frequency signs alone can reach 'Suspicious' at most. Something actually extracted (a file, readable message) counts strongly; extracted code goes to rule ⑥ (Malicious). Viewer filters add nothing." },
+  ]},
+  { id: "g_new", title: "New tools · Phases 7-9 (planned)", x: 680, y: 791, w: 400, cols: 2, planned: true, nodes: [
+    { id: "quality", n: "Image quality", s: "p7", k: "measure", f: "planned · NumPy", d: "Blur, sharpness, noise level, compression, BRISQUE/NIQE, per region." },
+    { id: "cfa", n: "CFA / demosaicing", s: "p8", k: "measure", f: "planned · NumPy", d: "Regions missing the camera's colour-filter pattern: pasted areas and most AI images." },
+    { id: "splicing", n: "Splicing map", s: "p8", k: "ai", f: "planned · NumPy + ONNX", d: "Existing checks + an ML localisation map (TruFor / CAT-Net, licence to check)." },
+    { id: "aigen", n: "AI-generated", s: "p8", k: "ai", f: "planned · ONNX ensemble", d: "2-3 detectors tested on our own set; 'Unsure' when they disagree." },
+    { id: "inpaint", n: "AI inpainting", s: "p8", k: "ai", f: "planned · ONNX", d: "Areas erased and filled in by AI." },
+    { id: "objdet", n: "Objects (RT-DETR)", s: "p7", k: "ai", f: "planned · ONNX", d: "Boxes + labels (person, car, sign). Apache-2.0, chosen over AGPL YOLO." },
+    { id: "clip", n: "CLIP tags", s: "p7", k: "ai", f: "planned · ONNX", d: "Tags and similar-image search. Never used for 'is it fake?'." },
+    { id: "scene", n: "Scene + sun check", s: "p9", k: "ai", f: "planned · ONNX + math", d: "Indoor/outdoor, day/night; sun position from GPS + time compared with the scene." },
+  ]},
+  { id: "g_device", title: "Device facts (run alongside)", x: 680, y: 988, w: 400, cols: 2, nodes: [
+    { id: "phone", n: "Phone lookup", s: "built", k: "ai", f: "device/phone_lookup.py", d: "Which phone the make/model is, launch date, latest software. AI knowledge; only the text is sent." },
+    { id: "software", n: "Software version", s: "built", k: "info", f: "device/software_version.py", d: "The OS version the photo's Software tag states." },
+    { id: "datecheck", n: "Photo before launch?", s: "built", k: "info", f: "device/date_check.py", d: "Photo dated before the phone existed? INFO only." },
+    { id: "eol", n: "Support status", s: "built", k: "info", f: "device/eol.py", d: "Is that OS version still supported?" },
+    { id: "cves", n: "Known CVEs", s: "built", k: "info", f: "device/cves.py", d: "Known bugs for that version. Descriptions, never scored." },
+    { id: "aicheck", n: "AI cross-check", s: "p9", k: "ai", f: "planned · one cached call per phone model", d: "Planned upgrade. Official facts stay the truth; AI only verifies them. Agrees → '✓ Cross-checked by AI'. Disagrees → official value stays + a warning with reason and link. Down → official value only. Never changes a value, never scored. Gaps show 'Not found' + an 'Ask AI' button." },
+  ]},
+  { id: "g_extdev", title: "Outside", x: 680, y: 1148, w: 400, cols: 2, outside: true, nodes: [
+    { id: "gem_dev", n: "Gemini / OpenAI", s: "ext", k: "ext", d: "Phone knowledge today; planned: the AI cross-check with Google Search grounding (source links), OpenAI as second opinion. Only make/model text and the official facts are sent." },
+    { id: "wikidata", n: "Wikidata", s: "p9", k: "ext", d: "Planned: the official source for the phone lookup (name, launch date). Free." },
+    { id: "eoldate", n: "endoflife.date", s: "ext", k: "ext", d: "Free support-status API." },
+    { id: "nvd", n: "NVD + CISA KEV", s: "ext", k: "ext", d: "Public CVE databases. Planned: also verifies every CVE ID the AI mentions." },
+  ]},
+  // ---- column 5: automatic lookups, combine, verdict
+  { id: "g_auto", title: "Auto lookups → score (planned)", x: 1130, y: 40, w: 200, cols: 1, planned: true, nodes: [
+    { id: "vt_auto", n: "VirusTotal hash check", s: "p9", k: "measure", f: "security/virustotal.py (built as a button today)", d: "Planned change: runs by itself on every upload, in the background. Sends the SHA-256 only, never the file; cached 1 h; free quota 500/day. Enough engines flagging the file → toward 'Malicious payload'. 'Not known' scores nothing." },
+    { id: "revapi", n: "In-app reverse search", s: "p9", k: "measure", f: "planned · bring-your-own-key", d: "Runs by itself only when the user has saved their own SerpAPI/TinEye key (consent shown when saving it). Photo online BEFORE its EXIF date → fake-metadata finding. Adds 'first seen online' to the timeline." },
+    { id: "sc_lookups", fx: [1, 5], n: "Σ Lookups score", s: "score", k: "measure", span: true, f: "planned · score engine layer 1", d: "Layer 1. VirusTotal (enough engines flag the file) and reverse search (online before the EXIF date). 'Not known' and 'quota used up' add nothing." },
+  ]},
+  { id: "g_heat", title: "Combine (planned)", x: 1130, y: 200, w: 200, cols: 1, planned: true, nodes: [
+    { id: "heatmap", n: "Forensic heatmap", s: "p7", k: "measure", f: "planned · NumPy", d: "Normalises and merges every map into one 'suspicious areas' overlay. Phase 7 step 1." },
+  ]},
+  { id: "g_time", title: "Dates (planned)", x: 1130, y: 300, w: 200, cols: 1, planned: true, nodes: [
+    { id: "timeline", n: "Evidence timeline", s: "p9", k: "measure", f: "planned · python-dateutil", d: "Every date in one line; flags impossible orders like 'modified before taken'." },
+  ]},
+  { id: "g_comb", title: "Score engine · build first", x: 1130, y: 410, w: 200, cols: 1, planned: true, nodes: [
+    { id: "combiner", key: "Planned heart of the new score: mixes every section, boosts same-region evidence, sets the confidence.", fx: [5, 2, 4, 3, 8], n: "Σ Combiner", s: "score", k: "measure", f: "planned · score engine layer 2 · build step 1", d: "Weighted mix of the seven section scores. Boosts evidence when several tools point at the SAME region (from the heatmap). Lowers the weight of ELA, CFA, PRNU... when the photo is heavily compressed or passed through WhatsApp (reliability from JPEG quality + service traces). Gives one combined number + a confidence level (High / Medium / Low)." },
+  ]},
+  { id: "g_score", title: "Verdict", x: 1130, y: 520, w: 200, cols: 1, nodes: [
+    { id: "scoring", key: "Gives the final verdict and risk score: everything ends here.", fx: [6, 7], n: "Risk score engine", s: "built", k: "measure", f: "services/scoring.py", d: "Today: risk 0-100 + verdict straight from every finding. Planned (layer 3 of the new design): takes the combiner's number + confidence and applies the verdict rules (e.g. one ELA hotspot alone can never mean Manipulated), the score bands and the top 3 reasons. Views, INFO and AI estimates never reach it." },
+  ]},
+  { id: "g_result", title: "Response", x: 1130, y: 640, w: 200, cols: 1, nodes: [
+    { id: "result", n: "AnalysisResult", s: "built", k: "info", f: "schemas/analysis.py · finding.py", d: "The one response shape: file info, every tool's result, findings, score. TS types are generated from it." },
+  ]},
+  { id: "g_ai", title: "AI estimates (planned)", x: 1130, y: 770, w: 200, cols: 1, planned: true, nodes: [
+    { id: "aisection", n: "'AI estimate' section", s: "p7", k: "ai", f: "planned", d: "Holds every AI estimate with its tested accuracy. Labelled 'AI estimate, not proof'. Never reaches the risk score." },
+  ]},
+  // ---- column 6: results + reports
+  { id: "g_ui", title: "Results screen", x: 1380, y: 40, w: 210, cols: 1, nodes: [
+    { id: "t_overview", n: "Overview tab", s: "built", k: "info", f: "tools/OverviewPanel.tsx", d: "Verdict, risk ruler and every finding." },
+    { id: "t_camera", n: "Camera & file tab", s: "built", k: "info", f: "Metadata · Device · Thumbnail · JPEG · Hashes", d: "Metadata (with C2PA box), device facts, thumbnail, JPEG quality, hashes." },
+    { id: "t_edits", n: "Edits tab", s: "built", k: "info", f: "ELA · Noise · Copy-move · Ghosts · Gradient · PCA · Histogram · Colours", d: "All edit tools. Colours runs fully in the browser." },
+    { id: "t_hidden", n: "Hidden data tab", s: "built", k: "info", f: "Strings · Hidden pixels · Hidden bits · planned: Steganography engines + viewer filters", d: "Text in bytes, transparent-pixel content, steganography. Planned: each stego engine's result, extracted files, and the StegSolve-style filters." },
+    { id: "t_location", n: "Location tab", s: "built", k: "info", f: "Location · Text · Web search", d: "Map, OCR text, AI place guess, place photos, Wikipedia, reverse-search buttons." },
+    { id: "t_compare", n: "Compare tab", s: "built", k: "info", f: "tools/ComparePanel.tsx", d: "Compare with a second image." },
+    { id: "magnifier", n: "Magnifier", s: "built", k: "view", f: "viewer/Magnifier.tsx", d: "Lens 2-16x with contrast boost and pixel readout." },
+    { id: "overlay", n: "Heatmap overlay", s: "p7", k: "view", f: "planned · canvas", d: "The merged heatmap over the photo, with an opacity slider." },
+    { id: "sam2", n: "SAM 2 region check", s: "p7", k: "ai", f: "planned · ONNX, on click", d: "Click an object; SAM 2 cuts it out; ELA, noise and quality run on it vs the background." },
+    { id: "tview", n: "Timeline view", s: "p9", k: "info", f: "planned", d: "The evidence timeline as its own view." },
+  ]},
+  { id: "g_reports", title: "Reports", x: 1380, y: 470, w: 210, cols: 1, nodes: [
+    { id: "hubdata", n: "All section data", s: "report", k: "info", f: "lib/report-data.ts (buildReport, upgraded) · planned", d: "The one hub every report reads from. Gets everything through AnalysisResult: the seven section scores and findings, the combiner's breakdown + confidence, device facts, and on-click results only if the user clicked them. The 'Include location' privacy filter is applied once, here. AI estimates only in a separate 'AI estimates, not proof' part, off by default. PDF gets the short version, JSON the full one." },
+    { id: "pdf", n: "PDF case report", s: "built", k: "info", f: "lib/report-pdf.ts (jsPDF)", d: "Hashes, timestamps, verdict and findings. Planned: the SHORT version from the hub, now with the section score breakdown and the confidence level." },
+    { id: "json", n: "JSON export", s: "built", k: "info", f: "lib/report-json.ts", d: "The important facts as JSON. Planned: the FULL data of every section (format netraai-report/2)." },
+    { id: "explain", n: "Explainable findings", s: "p9", k: "info", f: "planned · jspdf-autotable", d: "What we checked, found, why it matters, how sure, what could cause a false alarm." },
+    { id: "custody", n: "Chain of custody", s: "p9", k: "measure", f: "planned · cryptography", d: "Hash at upload, UTC time, tool versions, every step; Ed25519-signed + RFC 3161 timestamp. Only hashes stored." },
+  ]},
+  // ---- column 7: on-click extras
+  { id: "g_click", title: "On-click extras (button + consent)", x: 1640, y: 40, w: 220, cols: 1, nodes: [
+    { id: "compare", n: "POST /api/compare", s: "built", k: "measure", f: "routes/compare.py · forensics/compare.py", d: "Two images: same picture, crop, paste or different." },
+    { id: "placeguess", n: "POST /api/place-guess", s: "built", k: "ai", f: "routes/place_guess.py · location/gemini.py", d: "'Ask AI where this is'. Smaller copy, ALL metadata removed, OCR marked untrusted. Never scores." },
+    { id: "placephotos", n: "POST /api/place-photos", s: "built", k: "info", f: "routes/place_photos.py", d: "2-3 photos of the guessed place." },
+    { id: "placesummary", n: "POST /api/place-summary", s: "built", k: "info", f: "routes/place_summary.py · location/wikipedia.py", d: "Wikipedia summary + GPS-vs-AI location cross-check." },
+    { id: "revbtn", n: "Reverse-search buttons", s: "built", k: "info", f: "tools/WebSearchPanel.tsx", d: "Clean copy made in the browser; buttons only OPEN Lens, Bing, Yandex, TinEye." },
+    { id: "landmark", n: "Landmark 2nd opinion", s: "p9", k: "ai", f: "planned · CLIP, local", d: "A local model checks Gemini's place; nothing sent to Google." },
+    { id: "prnu", n: "PRNU camera match", s: "p8", k: "measure", f: "planned · NumPy", d: "Builds the camera's sensor fingerprint from reference photos and matches (PCE score)." },
+  ]},
+  // ---- column 8: outside services
+  { id: "g_ext", title: "Outside services", x: 1910, y: 40, w: 180, cols: 1, outside: true, nodes: [
+    { id: "gem_place", n: "Gemini / OpenAI", s: "ext", k: "ext", d: "Place guess from a small, metadata-free copy." },
+    { id: "wikimedia", n: "Wikimedia Commons", s: "ext", k: "ext", d: "Photos of the place." },
+    { id: "wikipedia", n: "Wikipedia", s: "ext", k: "ext", d: "Short place description." },
+    { id: "vtapi", n: "VirusTotal", s: "ext", k: "ext", d: "Hash reputation." },
+    { id: "serp", n: "SerpAPI / TinEye", s: "p9", k: "ext", d: "Planned: in-app reverse search with the user's own key." },
+  ]},
+];
+
+// [from, to, label, style?]  style: core | ai  (else taken from the ends)
+const EDGES = [
+  ["upload", "origin", "photo bytes", "core"],
+  ["origin", "rate", "allowed site", "core"],
+  ["rate", "validate", "within limits", "core"],
+  ["validate", "gate", "real image type", "core"],
+  ["gate", "g_facts", "trusted bytes", "core"],
+  ["gate", "g_loc", "trusted bytes"],
+  ["metadata", "g_device", "make, model, software"],
+  ["metadata", "c2pa", "XMP AI source"],
+  ["metadata", "timeline", "all dates"],
+  ["jpegq", "ela", "quality estimate"],
+  ["jpegq", "service", "is it a JPEG?"],
+  ["digest", "vt_auto", "SHA-256"],
+  ["vt_auto", "vtapi", "SHA-256 only"],
+  ["metadata", "revapi", "EXIF date to compare"],
+  ["revapi", "serp", "clean copy, user's own key"],
+  ["revapi", "timeline", "first seen online"],
+  ["digest", "custody", "file hash"],
+  ["gps", "nominatim", "position, rounded ~100 m"],
+  ["gps", "placesummary", "GPS for cross-check"],
+  ["gps", "scene", "GPS + time"],
+  ["ocr", "placeguess", "OCR text (untrusted)"],
+  ["phone", "gem_dev", "make/model text only"],
+  ["phone", "wikidata", "make / model (official first)"],
+  ["phone", "aicheck", "facts to verify"],
+  ["software", "aicheck", "facts to verify"],
+  ["eol", "aicheck", "facts to verify"],
+  ["cves", "aicheck", "facts to verify"],
+  ["aicheck", "gem_dev", "one call per model, cached"],
+  ["aicheck", "nvd", "verify every CVE ID"],
+  ["aicheck", "result", "✓ agree / ⚠ warning (not scored)"],
+  ["phone", "datecheck", "launch date"],
+  ["phone", "timeline", "launch date"],
+  ["software", "eol", "OS version"],
+  ["software", "cves", "OS version"],
+  ["eol", "eoldate", "version"],
+  ["cves", "nvd", "version"],
+  ["ela", "heatmap", "map"],
+  ["noise", "heatmap", "map"],
+  ["copymove", "heatmap", "map"],
+  ["ghosts", "heatmap", "map"],
+  ["pca", "heatmap", "map"],
+  ["cfa", "heatmap", "map"],
+  ["splicing", "heatmap", "map"],
+  ["inpaint", "heatmap", "map"],
+  ["heatmap", "overlay", "overlay"],
+  ["splicing", "aisection", "AI estimate", "ai"],
+  ["aigen", "aisection", "AI estimate", "ai"],
+  ["inpaint", "aisection", "AI estimate", "ai"],
+  ["objdet", "aisection", "AI estimate", "ai"],
+  ["clip", "aisection", "AI estimate", "ai"],
+  ["scene", "aisection", "AI estimate", "ai"],
+  ["objdet", "sam2", "object boxes"],
+  ["clip", "landmark", "image embedding"],
+  ["g_device", "result", "descriptions (not scored)"],
+  ["metadata", "st_meta", "every text field"],
+  ["strings", "st_struct", "bytes after the end (trailer.py)"],
+  ["hiddenpx", "st_pixel", "transparent-pixel content"],
+  ["stego", "st_pixel", "bit planes"],
+  ["stego", "st_stat", "chi-square + RS today"],
+  ["stego", "st_view", "bit planes to filter"],
+  ["jpegq", "st_freq", "quantization tables"],
+  ["payload", "st_payload", "code patterns (payload_scan.py)"],
+  ["st_meta", "st_payload", "suspicious field text"],
+  ["st_struct", "st_payload", "carved embedded files"],
+  ["st_pixel", "st_payload", "extracted LSB bytes"],
+  ["quality", "sc_edit", "measured findings"],
+  ["cfa", "sc_edit", "measured findings"],
+  ["splicing", "sc_edit", "measured part of the map"],
+  ["timeline", "sc_facts", "impossible date order"],
+  ["vt_auto", "sc_lookups", "malicious detections"],
+  ["revapi", "sc_lookups", "online before EXIF date"],
+  ["sc_facts", "combiner", "section score + coverage"],
+  ["sc_loc", "combiner", "section score + coverage"],
+  ["sc_prov", "combiner", "section score + coverage"],
+  ["sc_edit", "combiner", "section score + coverage"],
+  ["sc_hidden", "combiner", "section score + coverage"],
+  ["sc_stego", "combiner", "section score + coverage"],
+  ["sc_lookups", "combiner", "section score + coverage"],
+  ["heatmap", "combiner", "same-region agreement"],
+  ["jpegq", "combiner", "reliability: compression level"],
+  ["service", "combiner", "reliability: WhatsApp / social app"],
+  ["combiner", "scoring", "combined score + confidence"],
+  ["scoring", "result", "risk score + verdict", "core"],
+  ["aisection", "result", "labelled, not scored"],
+  ["timeline", "tview", "timeline"],
+  ["result", "g_ui", "AnalysisResult JSON", "core"],
+  ["result", "hubdata", "AnalysisResult (everything)", "core"],
+  ["sc_facts", "hubdata", "full section data (via AnalysisResult)", "report"],
+  ["sc_loc", "hubdata", "full section data, location filter", "report"],
+  ["sc_prov", "hubdata", "full section data (via AnalysisResult)", "report"],
+  ["sc_edit", "hubdata", "full section data (via AnalysisResult)", "report"],
+  ["sc_hidden", "hubdata", "full section data (via AnalysisResult)", "report"],
+  ["sc_stego", "hubdata", "full section data (via AnalysisResult)", "report"],
+  ["sc_lookups", "hubdata", "full section data (via AnalysisResult)", "report"],
+  ["combiner", "hubdata", "breakdown + confidence", "report"],
+  ["g_device", "hubdata", "device facts", "report"],
+  ["aisection", "hubdata", "AI estimates (opt-in, labelled)", "report"],
+  ["g_click", "hubdata", "clicked results only", "report"],
+  ["hubdata", "pdf", "short version", "report"],
+  ["hubdata", "json", "full data", "report"],
+  ["hubdata", "explain", "same data to explain", "report"],
+  ["hubdata", "custody", "exact bundle to sign", "report"],
+  ["g_ui", "g_click", "user presses a button"],
+  ["placeguess", "gem_place", "small copy, no metadata"],
+  ["placeguess", "placephotos", "place name"],
+  ["placeguess", "placesummary", "place name"],
+  ["landmark", "placeguess", "second opinion"],
+  ["placephotos", "wikimedia", "place name"],
+  ["placesummary", "wikipedia", "place name"],
+  ["refs", "prnu", "reference photos"],
+];
+
+const STATUS_LABEL = { stg: "Steganography upgrade · planned", report: "Reports upgrade · planned", score: "New score engine · planned", built: "Built", p7: "Phase 7 · planned", p8: "Phase 8 · planned", p9: "Phase 9 · planned", ext: "Outside service" };
+const KIND_LABEL = {
+  measure: ["Measurement", "Can change the verdict."],
+  view: ["View only", "A picture to look at; never changes the verdict."],
+  info: ["Information", "Describes; never changes the verdict."],
+  ai: ["AI estimate", "Labelled 'AI estimate, not proof'; never changes the risk score."],
+  guard: ["Security guard", "Protects the server before any analysis."],
+  ext: ["Outside service", "Gets only the minimum data named on its arrow."],
+};
+
+/* =====================================================================
+   SCORE MATHS  -  which formula is used where (PLAN.md "Score maths").
+   Each score box shows its formulas as small numbered coloured dots.
+   ===================================================================== */
+const FX = {
+  1: { name: "Min-max normalisation", c: "#0891b2", where: "Layer 1 · section scores", d: "Each tool's raw value (ELA strength, noise variance, VirusTotal engines...) → 0-1, using FIXED ranges learned from test images, clipped at the ends. Never this photo's own min/max." },
+  5: { name: "Bayesian inference", c: "#4f46e5", where: "Layer 1 + Layer 2", d: "Layer 1: each tool's value → a likelihood ratio (how much more often it fires on edited than real images), correlated tools damped. Layer 2: prior × all section ratios (log-odds sum) = THE MAIN RISK NUMBER, plus same-region boost and reliability." },
+  2: { name: "Weighted average", c: "#65a30d", where: "Layer 2 · combiner", d: "Only the section breakdown bar (results screen, PDF). Never the risk number: an average hides strong evidence (copy-move 90 + five clean sections = 15)." },
+  4: { name: "Standard deviation", c: "#db2777", where: "Layer 2 · combiner", d: "Agreement inside ONE section (edit tools on the same region). High spread = tools disagree = lower confidence. Not across sections." },
+  3: { name: "Geometric mean", c: "#9333ea", where: "Layer 2 · combiner", d: "Confidence = geometric mean of coverage, reliability and agreement: high only when all three are good. Never used for risk (one 0 would hide all evidence)." },
+  8: { name: "Confidence model", c: "#ca8a04", where: "Layer 2 · combiner", d: "High / Medium / Low from the geometric mean, shown next to the verdict, e.g. 'Authentic, low confidence: image too compressed for 4 checks'." },
+  6: { name: "Rule-based engine", c: "#dc2626", where: "Layer 3 · risk engine", d: "Critical conditions applied LAST, overriding the maths: hidden code → Malicious; one ELA hotspot alone never means Manipulated; score kept inside its verdict's band." },
+  7: { name: "Fuzzy logic (optional)", c: "#94a3b8", where: "Layer 3 · risk engine", d: "Optional 'Borderline' label when the score sits near a band edge (e.g. 22-27). Built only if it helps on the test set." },
+};
+const FX_ORDER = [1, 5, 2, 4, 3, 8, 6, 7];
+
+/* =====================================================================
+   LAYOUT  -  nodes stack inside each group in `cols` columns.
+   ===================================================================== */
+const NODE_H = 30, GAP = 7, PAD = 10, HEAD = 26;
+const box = {};      // id -> {x,y,w,h,group,node}
+const nodeInfo = {}; // id -> node data
+GROUPS.forEach(g => {
+  const cw = (g.w - PAD * 2 - GAP * (g.cols - 1)) / g.cols;
+  let r = 0, c = 0;
+  g.nodes.forEach(n => {
+    if (n.span && c > 0) { r++; c = 0; }        // a full-width box starts its own row
+    const w = n.span ? g.w - PAD * 2 : cw;
+    box[n.id] = { x: g.x + PAD + c * (cw + GAP), y: g.y + HEAD + r * (NODE_H + GAP), w, h: NODE_H, group: g.id };
+    nodeInfo[n.id] = { ...n, group: g };
+    if (n.span) { r++; c = 0; } else if (++c === g.cols) { r++; c = 0; }
+  });
+  const rows = r + (c > 0 ? 1 : 0);
+  g.h = HEAD + rows * (NODE_H + GAP) - GAP + PAD;
+  box[g.id] = { x: g.x, y: g.y, w: g.w, h: g.h, isGroup: true, g };
+});
+
+/* =====================================================================
+   RENDER
+   ===================================================================== */
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("diagram");
+svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+const mk = (tag, attrs = {}, parent) => {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.append(e);
+  return e;
+};
+
+// arrowheads, one per colour
+const defs = mk("defs", {}, svg);
+const COLORS = { stg: "#0e7490", report: "#e4572e", score: "#2563eb", base: "#9aa3b5", core: "#0b7a75", p7: "#5b4bc4", p8: "#b5367a", p9: "#9a5b00", ai: "#d97706", ext: "#46546e" };
+for (const [k, c] of Object.entries(COLORS)) {
+  const m = mk("marker", { id: "ah-" + k, viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" }, defs);
+  mk("path", { d: "M0,0 L10,5 L0,10 z", fill: c }, m);
+}
+
+const gLayer = mk("g", {}, svg), eLayer = mk("g", {}, svg), nLayer = mk("g", {}, svg), lLayer = mk("g", {}, svg);
+
+// groups
+GROUPS.forEach(g => {
+  const gg = mk("g", { class: "grp" + (g.planned ? " planned" : "") + (g.outside ? " outside" : ""), "data-id": g.id }, gLayer);
+  mk("rect", { class: "frame", x: g.x, y: g.y, width: g.w, height: g.h, rx: 10 }, gg);
+  mk("text", { class: "title", x: g.x + PAD, y: g.y + 17 }, gg).textContent = g.title;
+  g.el = gg;
+});
+
+// nodes
+const nodeEls = {};
+GROUPS.forEach(g => g.nodes.forEach(n => {
+  const b = box[n.id];
+  const ng = mk("g", { class: "node " + n.s + (n.key ? " key" : ""), "data-id": n.id, tabindex: "0", role: "button", "aria-label": n.n }, nLayer);
+  mk("rect", { class: "box", x: b.x, y: b.y, width: b.w, height: b.h, rx: 7 }, ng);
+  mk("rect", { class: "bar", x: b.x, y: b.y + 5, width: 3.5, height: b.h - 10, rx: 1.5 }, ng);
+  mk("text", { x: b.x + 11, y: b.y + b.h / 2 + 4.5 }, ng).textContent = (n.key ? "★ " : "") + n.n;
+  if (n.k === "ai") {
+    mk("rect", { class: "aibg", x: b.x + b.w - 24, y: b.y + 8, width: 18, height: 14, rx: 4 }, ng);
+    mk("text", { class: "ai", x: b.x + b.w - 20.5, y: b.y + 18.5 }, ng).textContent = "AI";
+  }
+  (n.fx || []).forEach((k, i) => {
+    const cx = b.x + b.w - 11 - (n.fx.length - 1 - i) * 16, cy = b.y + b.h / 2;
+    const dot = mk("g", { class: "fxdot" }, ng);
+    mk("title", {}, dot).textContent = `${"①②③④⑤⑥⑦⑧"[k - 1]} ${FX[k].name}`;
+    mk("circle", { cx, cy, r: 7, fill: FX[k].c }, dot);
+    mk("text", { x: cx, y: cy + 3.3, "text-anchor": "middle" }, dot).textContent = String(k);
+  });
+  nodeEls[n.id] = ng;
+}));
+
+// The "Score maths" legend box, in the empty lower-right corner.
+const MX = 1640, MY = 440, MW = 450, ROW = 27;
+const maths = mk("g", { class: "maths" }, nLayer);
+mk("rect", { class: "mframe", x: MX, y: MY, width: MW, height: 44 + FX_ORDER.length * ROW + 30, rx: 10 }, maths);
+mk("text", { class: "mtitle", x: MX + 14, y: MY + 22 }, maths).textContent = "SCORE MATHS (PLANNED) · CLICK ONE TO SEE WHERE IT IS USED";
+const fxRows = {};
+FX_ORDER.forEach((k, i) => {
+  const y = MY + 40 + i * ROW;
+  const r = mk("g", { class: "mrow", tabindex: "0", role: "button", "aria-label": FX[k].name }, maths);
+  mk("rect", { class: "mhit", x: MX + 8, y: y - 4, width: MW - 16, height: ROW - 3, rx: 6 }, r);
+  mk("circle", { cx: MX + 24, cy: y + 9, r: 8, fill: FX[k].c }, r);
+  mk("text", { class: "mnum", x: MX + 24, y: y + 12.5, "text-anchor": "middle" }, r).textContent = String(k);
+  mk("text", { class: "mname", x: MX + 40, y: y + 13 }, r).textContent = FX[k].name;
+  mk("text", { class: "mwhere", x: MX + MW - 18, y: y + 13, "text-anchor": "end" }, r).textContent = FX[k].where;
+  r.addEventListener("click", ev => { ev.stopPropagation(); showFormula(k); });
+  r.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); showFormula(k); } });
+  fxRows[k] = r;
+});
+mk("text", { class: "mnote", x: MX + 14, y: MY + 44 + FX_ORDER.length * ROW + 14 }, maths).textContent =
+  "Accuracy comes from calibrating ①, ⑤ and the weights on labelled test images.";
+
+// edges
+// Is there another box between a and b in the same column? Then the line
+// goes round the left side instead of running behind it.
+function blocked(a, b) {
+  const top = Math.min(a.y, b.y) + 1, bottom = Math.max(a.y + a.h, b.y + b.h) - 1;
+  return Object.values(box).some(o => !o.isGroup && o !== a && o !== b &&
+    o.x < Math.max(a.x + a.w, b.x + b.w) && o.x + o.w > Math.min(a.x, b.x) &&
+    o.y > top && o.y + o.h < bottom);
+}
+const phaseOf = id => (nodeInfo[id] ? nodeInfo[id].s : (box[id].g.planned ? "p7" : "built"));
+const isPlanned = s => s === "stg" || s === "p7" || s === "p8" || s === "p9" || s === "score" || s === "report";
+const edgeObjs = EDGES.map(([from, to, label, style]) => {
+  const sf = phaseOf(from), st = phaseOf(to);
+  let cls = style || ((sf === "score" || st === "score") ? "score" : (sf === "report" || st === "report") ? "report" : isPlanned(sf) ? sf : isPlanned(st) ? st : (st === "ext" ? "ext" : "base"));
+  const a = box[from], b = box[to];
+  const ax = a.x + a.w / 2, bx = b.x + b.w / 2;
+  let p1, p2, d;
+  if (b.x > a.x + a.w - 2) {            // target to the right
+    p1 = [a.x + a.w, a.y + a.h / 2]; p2 = [b.x - 1, b.y + Math.min(b.h / 2, 40)];
+    if (box[to].isGroup) p2[1] = b.y + 18;
+    const dx = Math.max(40, (p2[0] - p1[0]) * 0.5);
+    d = `M${p1[0]},${p1[1]} C${p1[0] + dx},${p1[1]} ${p2[0] - dx},${p2[1]} ${p2[0]},${p2[1]}`;
+  } else if (b.x + b.w < a.x + 2) {     // target to the left
+    p1 = [a.x, a.y + a.h / 2]; p2 = [b.x + b.w + 1, b.y + b.h / 2];
+    const dx = Math.max(40, (p1[0] - p2[0]) * 0.5);
+    d = `M${p1[0]},${p1[1]} C${p1[0] - dx},${p1[1]} ${p2[0] + dx},${p2[1]} ${p2[0]},${p2[1]}`;
+  } else if (!a.isGroup && !b.isGroup && blocked(a, b)) {
+    // same column, far apart: go round the left side so the line does not
+    // run behind the boxes in between
+    p1 = [a.x, a.y + a.h / 2]; p2 = [b.x - 1, b.y + b.h / 2];
+    const bulge = 46;
+    d = `M${p1[0]},${p1[1]} C${p1[0] - bulge},${p1[1]} ${p2[0] - bulge},${p2[1]} ${p2[0]},${p2[1]}`;
+  } else if (b.y > a.y) {               // below
+    const x1 = (box[from].isGroup || box[to].isGroup) ? Math.max(a.x, b.x) + 40 : ax;
+    const x2 = (box[from].isGroup || box[to].isGroup) ? x1 : bx;
+    p1 = [x1, a.y + a.h]; p2 = [x2, b.y - 1];
+    const dy = Math.max(20, (p2[1] - p1[1]) * 0.5);
+    d = `M${p1[0]},${p1[1]} C${p1[0]},${p1[1] + dy} ${p2[0]},${p2[1] - dy} ${p2[0]},${p2[1]}`;
+  } else {                              // above
+    p1 = [ax, a.y]; p2 = [bx, b.y + b.h + 1];
+    const dy = Math.max(20, (p1[1] - p2[1]) * 0.5);
+    d = `M${p1[0]},${p1[1]} C${p1[0]},${p1[1] - dy} ${p2[0]},${p2[1] + dy} ${p2[0]},${p2[1]}`;
+  }
+  const eg = mk("g", { class: "edge " + cls }, eLayer);
+  const path = mk("path", { d, "marker-end": `url(#ah-${cls})` }, eg);
+  // label at the curve's middle
+  const lg = mk("g", { class: "lbl" }, eg);
+  const len = path.getTotalLength(), mid = path.getPointAtLength(len / 2);
+  const t = mk("text", { x: mid.x, y: mid.y + 3.5, "text-anchor": "middle" }, lg);
+  t.textContent = label;
+  const tw = label.length * 5.6 + 10;
+  lg.insertBefore(mk("rect", { x: mid.x - tw / 2, y: mid.y - 8, width: tw, height: 15, rx: 4 }), t);
+  return { from, to, label, el: eg, cls };
+});
+// labels above everything when shown
+edgeObjs.forEach(e => lLayer.append(e.el.querySelector(".lbl")) || 0);
+edgeObjs.forEach(e => { e.lbl = lLayer.lastChild; });
+// (re-link each label to its edge for highlighting)
+[...lLayer.children].forEach((l, i) => { edgeObjs[i].lbl = l; l.classList.add("lbl"); });
+
+/* =====================================================================
+   CONNECTIONS  -  an edge to/from a group counts for every node in it.
+   ===================================================================== */
+const membersOf = id => (box[id].isGroup ? box[id].g.nodes.map(n => n.id) : [id]);
+function connections(id) {
+  const grp = box[id].group;
+  const ins = [], outs = [];
+  edgeObjs.forEach(e => {
+    if (e.to === id || (grp && e.to === grp)) ins.push(e);
+    if (e.from === id || (grp && e.from === grp)) outs.push(e);
+  });
+  return { ins, outs };
+}
+
+/* =====================================================================
+   INTERACTION
+   ===================================================================== */
+const panel = document.getElementById("panel");
+let selected = null;
+
+function clearFocus() {
+  svg.classList.remove("focus");
+  svg.querySelectorAll(".hl").forEach(e => e.classList.remove("hl"));
+  lLayer.querySelectorAll(".lbl").forEach(l => l.style.display = "");
+}
+function lightEdge(e) {
+  e.el.classList.add("hl");
+  e.lbl.style.display = "block";
+  membersOf(e.from).concat(membersOf(e.to)).forEach(m => nodeEls[m] && nodeEls[m].classList.add("hl"));
+}
+function focus(id) {
+  clearFocus();
+  svg.classList.add("focus");
+  nodeEls[id].classList.add("hl");
+  const { ins, outs } = connections(id);
+  ins.concat(outs).forEach(lightEdge);
+  // keep the selected node's own group members dim except itself
+}
+function nameOf(id) { return nodeInfo[id] ? nodeInfo[id].n : box[id].g.title; }
+function showPanel(id) {
+  const n = nodeInfo[id];
+  const { ins, outs } = connections(id);
+  const [kl, kd] = KIND_LABEL[n.k];
+  const li = (e, other) => `<li><a data-go="${membersOf(other)[0]}">${nameOf(other)}</a> <small>— ${e.label}</small></li>`;
+  panel.innerHTML = `
+    <button class="close" aria-label="Close">×</button>
+    <h3>${n.n}</h3>
+    <div class="badges"><span class="badge">${STATUS_LABEL[n.s]}</span><span class="badge">${kl}</span><span class="badge">${n.group.title}</span></div>
+    ${n.key ? `<p class="keybox">★ <b>Key part:</b> ${n.key}</p>` : ""}
+    <p>${n.d}</p>
+    ${n.f ? `<p><code>${n.f}</code></p>` : ""}
+    <p class="muted">${kd}</p>
+    ${n.fx ? `<h4>Score maths used here</h4><ul>${n.fx.map(k => `<li><a data-fx="${k}"><span class="fxbig" style="background:${FX[k].c}">${k}</span> ${FX[k].name}</a></li>`).join("")}</ul>` : ""}
+    <h4>⬅ Receives from</h4>
+    <ul>${ins.length ? ins.map(e => li(e, e.from)).join("") : '<li class="muted">— (starts here, or reads the trusted bytes)</li>'}</ul>
+    <h4>➡ Sends to</h4>
+    <ul>${outs.length ? outs.map(e => li(e, e.to)).join("") : '<li class="muted">— (ends here)</li>'}</ul>`;
+  panel.querySelector(".close").onclick = () => { select(null); };
+  panel.querySelectorAll("[data-go]").forEach(a => a.onclick = () => { select(a.dataset.go); scrollToNode(a.dataset.go); });
+  panel.querySelectorAll("[data-fx]").forEach(a => a.onclick = () => showFormula(Number(a.dataset.fx)));
+}
+function showFormula(k) {
+  stopTrace();
+  if (selected) { nodeEls[selected].classList.remove("sel"); selected = null; }
+  clearFocus(); svg.classList.add("focus");
+  const users = Object.keys(nodeInfo).filter(id => (nodeInfo[id].fx || []).includes(k));
+  users.forEach(id => nodeEls[id].classList.add("hl"));
+  Object.values(fxRows).forEach(r => r.classList.remove("on"));
+  fxRows[k].classList.add("on");
+  panel.innerHTML = `
+    <button class="close" aria-label="Close">×</button>
+    <h3><span class="fxbig" style="background:${FX[k].c}">${k}</span> ${FX[k].name}</h3>
+    <div class="badges"><span class="badge">${FX[k].where}</span><span class="badge">Score maths · planned</span></div>
+    <p>${FX[k].d}</p>
+    <h4>Used in</h4>
+    <ul>${users.map(id => `<li><a data-go="${id}">${nodeInfo[id].n}</a></li>`).join("")}</ul>`;
+  panel.querySelector(".close").onclick = () => { Object.values(fxRows).forEach(r => r.classList.remove("on")); select(null); };
+  panel.querySelectorAll("[data-go]").forEach(a => a.onclick = () => { select(a.dataset.go); scrollToNode(a.dataset.go); });
+}
+function select(id) {
+  Object.values(fxRows).forEach(r => r.classList.remove("on"));
+  stopTrace();
+  if (selected) nodeEls[selected].classList.remove("sel");
+  selected = id;
+  if (!id) { clearFocus(); panel.innerHTML = '<h3>Start here</h3><p class="muted">Click <b>Upload photo</b> on the far left, then follow the arrows. Or press <b>▶ Trace an upload</b>.</p>'; return; }
+  nodeEls[id].classList.add("sel");
+  focus(id); showPanel(id);
+}
+Object.entries(nodeEls).forEach(([id, el]) => {
+  el.addEventListener("mouseenter", () => { if (!selected && !tracing) focus(id); });
+  el.addEventListener("mouseleave", () => { if (!selected && !tracing) clearFocus(); });
+  el.addEventListener("click", ev => { ev.stopPropagation(); select(selected === id ? null : id); });
+  el.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); select(id); } });
+});
+svg.addEventListener("click", () => { if (!dragMoved) select(null); });
+
+/* ---- key parts only */
+const keyBtn = document.getElementById("keyonly");
+keyBtn.onclick = () => {
+  const on = keyBtn.getAttribute("aria-pressed") !== "true";
+  stopTrace();
+  if (selected) { nodeEls[selected].classList.remove("sel"); selected = null; }
+  clearFocus();
+  keyBtn.setAttribute("aria-pressed", String(on));
+  if (!on) { panel.innerHTML = '<h3>Start here</h3><p class="muted">Click <b>Upload photo</b> on the far left, then follow the arrows.</p>'; return; }
+  svg.classList.add("focus");
+  const keys = Object.keys(nodeInfo).filter(id => nodeInfo[id].key);
+  keys.forEach(id => nodeEls[id].classList.add("hl"));
+  panel.innerHTML = `<h3>★ Key parts (${keys.length})</h3><p class="muted">The parts that decide the verdict most. Click one to see why.</p>
+    <ul>${keys.map(id => `<li><a data-go="${id}">${nodeInfo[id].n}</a></li>`).join("")}</ul>`;
+  panel.querySelectorAll("[data-go]").forEach(a => a.onclick = () => { keyBtn.setAttribute("aria-pressed", "false"); select(a.dataset.go); scrollToNode(a.dataset.go); });
+};
+
+/* ---- labels toggle */
+document.getElementById("labels").onclick = e => {
+  const on = e.currentTarget.getAttribute("aria-pressed") !== "true";
+  e.currentTarget.setAttribute("aria-pressed", String(on));
+  svg.classList.toggle("labels", on);
+  lLayer.querySelectorAll(".lbl").forEach(l => l.style.display = on ? "block" : "");
+};
+// label visibility: hidden by default (CSS on .edge .lbl no longer applies once moved)
+const style = document.createElement("style");
+style.textContent = "#diagram > g:last-child .lbl{display:none} #diagram.labels > g:last-child .lbl{display:block}";
+document.head.append(style);
+
+/* ---- filter */
+document.querySelectorAll("[data-show]").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("[data-show]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  const mode = b.dataset.show;
+  const hide = id => {
+    const s = nodeInfo[id] ? nodeInfo[id].s : null;
+    if (!s) return false;
+    return (mode === "built" && isPlanned(s)) || (mode === "planned" && !isPlanned(s));
+  };
+  Object.entries(nodeEls).forEach(([id, el]) => el.classList.toggle("hidden", hide(id)));
+  GROUPS.forEach(g => g.el.classList.toggle("hidden", g.nodes.every(n => hide(n.id))));
+  edgeObjs.forEach(e => {
+    const gone = id => box[id].isGroup ? box[id].g.nodes.every(n => hide(n.id)) : hide(id);
+    const h = gone(e.from) || gone(e.to);
+    e.el.classList.toggle("hidden", h); e.lbl.classList.toggle("hidden", h);
+  });
+}));
+
+/* ---- trace one upload */
+const TRACE = [
+  ["upload"], ["origin"], ["rate"], ["validate"], ["gate"],
+  ["digest", "metadata", "jpegq", "preview", "gps", "ocr"],
+  ["service", "c2pa", "ela", "thumb", "noise", "copymove", "ghosts", "histogram", "gradient", "pca", "strings", "payload", "hiddenpx", "stego", "st_meta", "st_struct", "st_pixel", "st_stat", "st_freq", "st_payload", "st_view", "nominatim"],
+  ["phone", "software", "datecheck", "eol", "cves", "gem_dev", "eoldate", "nvd"],
+  ["sc_facts", "sc_loc", "sc_prov", "sc_edit", "sc_hidden", "sc_stego", "sc_lookups"],
+  ["combiner"], ["scoring"], ["result"],
+  ["t_overview", "t_camera", "t_edits", "t_hidden", "t_location", "t_compare", "magnifier"],
+  ["hubdata", "pdf", "json"],
+];
+const TRACE_TEXT = [
+  "The photo leaves the browser and goes straight to FastAPI.",
+  "Origin guard: is the request from our own website?",
+  "Rate limit: is this visitor within the limits?",
+  "File validation: real image type, size and pixel limits.",
+  "Analysis gate: wait for a free slot; the time limit starts.",
+  "File facts first: hashes, metadata, JPEG quality, GPS, OCR.",
+  "Every forensic tool runs in turn and adds its findings.",
+  "Device lookups were running alongside; they finish now (descriptions only, never scored).",
+  "New score engine, layer 1: each section adds up its own findings into a Σ section score + coverage.",
+  "Layer 2: the Score combiner mixes the section scores, boosts same-region evidence, lowers weak checks on compressed photos, and sets a confidence level.",
+  "Layer 3: the Risk score engine applies the verdict rules and bands, and picks the top reasons.",
+  "Everything is packed into one AnalysisResult.",
+  "The browser shows the six tabs.",
+  "Reports: every section's data goes into the All section data hub (location filter applied once there); it feeds the short PDF and the full JSON. Done.",
+];
+let tracing = false, traceTimer = null;
+const traceBtn = document.getElementById("trace");
+function stopTrace() {
+  if (!tracing) return;
+  tracing = false; clearInterval(traceTimer); traceBtn.textContent = "▶ Trace an upload"; traceBtn.setAttribute("aria-pressed", "false");
+  clearFocus();
+}
+traceBtn.onclick = () => {
+  if (tracing) { stopTrace(); return; }
+  if (selected) { nodeEls[selected].classList.remove("sel"); selected = null; }
+  tracing = true; traceBtn.textContent = "■ Stop"; traceBtn.setAttribute("aria-pressed", "true");
+  clearFocus(); svg.classList.add("focus");
+  const lit = new Set(); let i = 0;
+  const step = () => {
+    if (i >= TRACE.length) { clearInterval(traceTimer); tracing = false; traceBtn.textContent = "▶ Trace again"; traceBtn.setAttribute("aria-pressed", "false"); return; }
+    TRACE[i].forEach(id => { lit.add(id); nodeEls[id].classList.add("hl"); });
+    edgeObjs.forEach(e => {
+      const f = membersOf(e.from).some(m => lit.has(m)), t = membersOf(e.to).some(m => lit.has(m));
+      if (f && t) { e.el.classList.add("hl"); }
+    });
+    panel.innerHTML = `<h3>Step ${i + 1} of ${TRACE.length}</h3><p>${TRACE_TEXT[i]}</p><p class="muted">Press ■ Stop, or click any box to explore it.</p>`;
+    scrollToNode(TRACE[i][0]);
+    i++;
+  };
+  step(); traceTimer = setInterval(step, 1700);
+};
+
+/* ---- zoom, fit and drag-to-pan */
+const canvas = document.getElementById("canvas");
+let zoom = 1;
+function applyZoom() { svg.style.width = (W * zoom) + "px"; svg.style.height = (H * zoom) + "px"; }
+function fit() { zoom = Math.min(canvas.clientWidth / W, canvas.clientHeight / H) * 0.98; zoom = Math.max(zoom, 0.35); applyZoom(); }
+document.getElementById("zin").onclick = () => { zoom = Math.min(zoom * 1.2, 2.5); applyZoom(); };
+document.getElementById("zout").onclick = () => { zoom = Math.max(zoom / 1.2, 0.3); applyZoom(); };
+document.getElementById("zfit").onclick = fit;
+function scrollToNode(id) {
+  const b = box[id];
+  const cx = (b.x + b.w / 2) * zoom, cy = (b.y + b.h / 2) * zoom;
+  if (cx < canvas.scrollLeft + 40 || cx > canvas.scrollLeft + canvas.clientWidth - 360 || cy < canvas.scrollTop + 20 || cy > canvas.scrollTop + canvas.clientHeight - 20)
+    canvas.scrollTo({ left: cx - canvas.clientWidth / 3, top: cy - canvas.clientHeight / 2, behavior: "smooth" });
+}
+let drag = null, dragMoved = false;
+canvas.addEventListener("pointerdown", e => { if (e.target.closest(".node")) return; drag = { x: e.clientX, y: e.clientY, l: canvas.scrollLeft, t: canvas.scrollTop }; dragMoved = false; });
+window.addEventListener("pointermove", e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 4) { dragMoved = true; canvas.classList.add("dragging"); }
+  canvas.scrollLeft = drag.l - dx; canvas.scrollTop = drag.t - dy;
+});
+window.addEventListener("pointerup", () => { drag = null; canvas.classList.remove("dragging"); setTimeout(() => dragMoved = false, 0); });
+// Start readable: fit the height (scroll sideways if the window is narrow).
+function start() { zoom = Math.min(1, Math.max(0.55, canvas.clientHeight / H)); applyZoom(); }
+start();
+let zoomedByUser = false;
+["zin", "zout", "zfit"].forEach(id => document.getElementById(id).addEventListener("click", () => zoomedByUser = true));
+window.addEventListener("resize", () => { if (!zoomedByUser) start(); });
+</script>
+</body>
+</html>
