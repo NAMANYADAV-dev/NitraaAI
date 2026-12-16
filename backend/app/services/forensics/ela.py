@@ -35,20 +35,20 @@ SAFETY / SPEED:
     happened (scaling also weakens ELA, so the user should know).
 """
 
-import base64
 import io
 
 import numpy as np
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
+from app.core.data_url import MAP_MAX_SIDE, webp_data_url
 from app.schemas.finding import Finding, Severity
 
 TOOL = "ela"
 
 RESAVE_QUALITY = 90              # quality we re-save at (a common ELA choice)
 MAX_ANALYSIS_PIXELS = 16_000_000 # bigger images are scaled down first
-PREVIEW_MAX_SIDE = 900           # the ELA picture sent to the browser
+PREVIEW_MAX_SIDE = MAP_MAX_SIDE           # the ELA picture sent to the browser
 
 # A grid cell is "standing out" when its average error is far above the
 # typical cell. "Typical" = the median; "far" is measured in robust spread
@@ -85,7 +85,7 @@ class ElaResult(BaseModel):
     downscaled: bool = False         # True if scaled down to save memory
     max_error: float | None = None   # biggest change of any pixel (0-255)
     mean_error: float | None = None  # average change over the whole image
-    # The ELA picture as "data:image/png;base64,..." (browser can show it as-is).
+    # The ELA picture as "data:image/webp;base64,..." (browser can show it as-is).
     image: str | None = None
     hotspots: list[Hotspot] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
@@ -97,9 +97,7 @@ def _preview_data_url(error_rgb: np.ndarray, max_error: float) -> str:
     scale = 255.0 / max_error if max_error > 0 else 1.0
     picture = Image.fromarray(np.clip(error_rgb * scale, 0, 255).astype(np.uint8), "RGB")
     picture.thumbnail((PREVIEW_MAX_SIDE, PREVIEW_MAX_SIDE))
-    buffer = io.BytesIO()
-    picture.save(buffer, "PNG", optimize=True)
-    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    return webp_data_url(picture)
 
 
 def _find_hotspots(error: np.ndarray) -> tuple[list[Hotspot], float]:

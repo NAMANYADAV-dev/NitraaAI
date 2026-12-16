@@ -105,9 +105,9 @@ def test_clean_photos_have_even_grain():
         assert result.hotspots == []
 
 
-def test_noise_map_is_a_png():
+def test_noise_map_is_a_webp():
     result = analyze_noise(save(CLEAN))
-    assert result.image.startswith("data:image/png;base64,")
+    assert result.image.startswith("data:image/webp;base64,")
     assert result.typical_noise > 1
     assert result.square_size >= 16
 

@@ -62,6 +62,18 @@ async function readErrorMessage(response: Response): Promise<string> {
 }
 
 /**
+ * Longest the page waits for an analysis (upload + work + answer). The
+ * server stops its own work at 50 s (ANALYSIS_TIME_LIMIT_S), so a normal
+ * "took too long" answer arrives before this; this is the safety net when
+ * the server or the network never answers at all (owner's rule, 2026-12-16:
+ * "1 minute, then show a server error").
+ */
+export const ANALYSIS_WAIT_MS = 60_000;
+
+const TOO_SLOW =
+  "The server did not answer within 1 minute, so the analysis was stopped. Please try again in a moment; a smaller photo is faster.";
+
+/**
  * Upload one image and get its analysis.
  *
  * @param file    the image the user picked or dropped
@@ -74,31 +86,55 @@ export async function analyzeImage(file: File, signal?: AbortSignal): Promise<An
   const form = new FormData();
   form.append("file", file);
 
-  let response: Response;
+  // Our own stop after ANALYSIS_WAIT_MS, joined with the page's "cancel".
+  // (Done by hand: AbortSignal.any / .timeout are missing in older Safari.)
+  const stop = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    stop.abort();
+  }, ANALYSIS_WAIT_MS);
+  const cancel = () => stop.abort();
+  if (signal?.aborted) stop.abort();
+  signal?.addEventListener("abort", cancel);
+
   try {
-    // NOTE: do NOT set a Content-Type header by hand. The browser adds it
-    // together with the multipart boundary, and a manual one would break it.
-    response = await fetch(`${API_URL}/api/analyze`, {
-      method: "POST",
-      body: form,
-      signal,
-    });
-  } catch (err) {
-    // The user cancelled on purpose: pass that through unchanged.
-    if (err instanceof DOMException && err.name === "AbortError") throw err;
-    // Otherwise the request never got an answer (backend off, no internet,
-    // or the browser blocked it because of CORS).
-    throw new ApiRequestError(
-      "Could not reach the analysis server. Check that it is running and try again.",
-    );
-  }
+    let response: Response;
+    try {
+      // NOTE: do NOT set a Content-Type header by hand. The browser adds it
+      // together with the multipart boundary, and a manual one would break it.
+      response = await fetch(`${API_URL}/api/analyze`, {
+        method: "POST",
+        body: form,
+        signal: stop.signal,
+      });
+    } catch (err) {
+      if (timedOut) throw new ApiRequestError(TOO_SLOW, null);
+      // The user cancelled on purpose: pass that through unchanged.
+      if (err instanceof DOMException && err.name === "AbortError") throw err;
+      // Otherwise the request never got an answer (backend off, no internet,
+      // or the browser blocked it because of CORS).
+      throw new ApiRequestError(
+        "Could not reach the analysis server. Check that it is running and try again.",
+      );
+    }
 
-  if (!response.ok) {
-    throw new ApiRequestError(await readErrorMessage(response), response.status);
-  }
+    if (!response.ok) {
+      throw new ApiRequestError(await readErrorMessage(response), response.status);
+    }
 
-  // The backend promises this shape (see types/api.ts and the Python models).
-  return (await response.json()) as AnalysisResult;
+    // The backend promises this shape (see types/api.ts and the Python models).
+    // Still inside the 1-minute limit: a stalled download also counts.
+    try {
+      return (await response.json()) as AnalysisResult;
+    } catch (err) {
+      if (timedOut) throw new ApiRequestError(TOO_SLOW, null);
+      throw err;
+    }
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
+  }
 }
 
 /**

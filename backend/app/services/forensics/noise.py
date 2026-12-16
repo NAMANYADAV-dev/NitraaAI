@@ -49,19 +49,19 @@ LIMITS (said honestly in the findings):
       large and almost grain-free.
 """
 
-import base64
 import io
 
 import numpy as np
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
+from app.core.data_url import MAP_MAX_SIDE, webp_data_url
 from app.schemas.finding import Finding, Severity
 
 TOOL = "noise"
 
 MAX_ANALYSIS_PIXELS = 16_000_000   # bigger images are scaled down first
-PREVIEW_MAX_SIDE = 900
+PREVIEW_MAX_SIDE = MAP_MAX_SIDE
 MIN_SQUARES_PER_SIDE = 24          # square size is chosen to give at least this many
 
 TRIM_KEEP = 0.80                   # keep the smallest 80 % of differences (drop edges)
@@ -97,7 +97,7 @@ class NoiseResult(BaseModel):
     square_size: int | None = None        # pixels per side of one measured square
     typical_noise: float | None = None    # median grain of the photo (0-255 scale)
     smooth_share: float | None = None     # share of squares that stood out as too smooth
-    # The noise map as "data:image/png;base64,..." (bright = more grain).
+    # The noise map as "data:image/webp;base64,..." (bright = more grain).
     image: str | None = None
     hotspots: list[NoiseHotspot] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
@@ -184,9 +184,7 @@ def _preview(noise: np.ndarray, size: tuple[int, int]) -> str:
     levels = np.clip(noise / top * 255, 0, 255).astype(np.uint8)
     picture = Image.fromarray(levels, "L").resize(size, Image.Resampling.NEAREST)
     picture.thumbnail((PREVIEW_MAX_SIDE, PREVIEW_MAX_SIDE))
-    buffer = io.BytesIO()
-    picture.save(buffer, "PNG", optimize=True)
-    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    return webp_data_url(picture)
 
 
 # ---------------------------------------------------------------------------

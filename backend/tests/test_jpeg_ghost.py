@@ -129,9 +129,9 @@ def test_photo_saved_twice_shows_the_earlier_quality():
         assert all(f.severity == Severity.INFO for f in result.findings)
 
 
-def test_ghost_map_is_a_png_at_the_earlier_quality():
+def test_ghost_map_is_a_webp_at_the_earlier_quality():
     result = analyze_jpeg_ghost(save(saved_at(PHOTO, 60), 90))
-    assert result.image.startswith("data:image/png;base64,")
+    assert result.image.startswith("data:image/webp;base64,")
     assert result.map_quality == result.earlier_quality
 
 

@@ -191,7 +191,7 @@ def test_ela_finds_pasted_area(client):
     body = post_file(client, "edited.jpg", _photo_jpeg(paste_patch=True), "image/jpeg").json()
     ela = body["ela"]
     assert ela["applicable"] is True
-    assert ela["image"].startswith("data:image/png;base64,")
+    assert ela["image"].startswith("data:image/webp;base64,")
     assert len(ela["hotspots"]) == 1
     # The marker must land on the pasted patch (within 5% of the image size).
     marker = next(f for f in body["findings"] if f["tool"] == "ela" and f["evidence"])["evidence"]["marker"]
@@ -259,7 +259,7 @@ def test_hidden_pixels_finds_hidden_text(client):
     body = post_file(client, "logo.png", _png(Image.fromarray(rgba, "RGBA"))).json()
     hidden = body["hidden_pixels"]
     assert hidden["hidden_content"] is True
-    assert hidden["revealed_image"].startswith("data:image/png;base64,")
+    assert hidden["revealed_image"].startswith("data:image/webp;base64,")
     finding = next(f for f in body["findings"] if f["tool"] == "hidden-pixels")
     assert finding["severity"] == "medium"
     assert finding["evidence"]["marker"]["x"] > 0.5  # the text is in the right half
@@ -281,7 +281,7 @@ def test_hidden_pixels_skips_jpeg(client, jpeg_bytes):
     hidden = post_file(client, "photo.jpg", jpeg_bytes, "image/jpeg").json()["hidden_pixels"]
     assert hidden["has_transparency"] is False
     # ...but the hidden-pixel view is still made, so the user can see the answer.
-    assert hidden["pixel_map"].startswith("data:image/png;base64,")
+    assert hidden["pixel_map"].startswith("data:image/webp;base64,")
 
 
 def test_filename_is_cleaned(client, png_bytes):
