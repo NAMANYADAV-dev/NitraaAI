@@ -470,6 +470,17 @@ How it will be built, one file at a time (each explained, then asked before the 
 4. `AnalysisResult` gets the section scores and the confidence level; the results screen shows the section breakdown bar and the confidence next to the verdict.
 5. Weights tuned on labelled test images (real vs edited), never by hand.
 
+**Status 2026-12-16:** steps 1-4 are done (commits `0716b32`, `fc4f284`, `4fdf152`, `414b2ed`, `bb92219`, `27a4c8c`). The PDF / JSON report also shows the sections and the confidence. High confidence starts at 0.85 (a starting value, tuned with the weights). Every weight is still 1.0, so no verdict has changed.
+
+**Step 5 is postponed (user's decision 2026-12-16): build it once there is a labelled image set.** Plan:
+- **No database.** A plain folder outside the repo (never committed: size, licences, private photos), e.g. `F:\Documents\netraai-dataset\`, with `clean/`, `shared/` (the same clean photos sent through WhatsApp / Telegram / Instagram: must NOT look edited), `edited/`, `hidden/`, and a `labels.csv` (file, label, source, notes).
+- **Sources:** clean = the user's own phone photos (plus friends' other brands); shared = the same photos sent and downloaded again; edited = CASIA v2, Columbia, CoMoFoD + own Photoshop / GIMP edits; hidden = BOSSbase / ALASKA2 + our own script (low-bit data, appended ZIP). Check each dataset's licence (most are research / non-commercial only).
+- **Size:** start with about 100-200 per label.
+- **Files to write then:** `backend/tools/tune_weights.py` (runs the analysis on every photo, finds the section weights that best separate clean from edited / hidden on 70% of the photos, reports accuracy, false alarms and misses on the other 30%, writes a *suggested* `section_weights.json`, never applies it by itself); a dataset checker (missing files, wrong labels, duplicates by SHA-256); the combiner reads `section_weights.json` when present (missing or broken file = all 1.0, with tests).
+- Until then every weight stays 1.0.
+
+**Next after the score engine (user's decision 2026-12-16): the steganography engines** (see "Steganography upgrade" above), one engine at a time: Pixel -> Statistical -> Structure -> Frequency -> Payload -> Metadata -> Viewer filters.
+
 **2. Then Phases 7, 8 and 9** in their own orders (table above), starting with the forensic heatmap, which also feeds the combiner's same-region boost.
 
 ---
