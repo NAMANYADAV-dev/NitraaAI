@@ -52,7 +52,7 @@ from collections.abc import Iterable
 from pydantic import BaseModel, Field
 
 from app.schemas.finding import Finding
-from app.services.scoring import CURVE, DECAY, POINTS, is_evidence
+from app.services.points import CURVE, DECAY, POINTS, is_evidence
 
 # Section id -> (name shown to people, tools built today).
 SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
@@ -131,7 +131,7 @@ def _tool_points(points: list[float]) -> float:
 
 
 def curve(points: float) -> int:
-    """Points -> 0-100, the same soft curve as scoring.py."""
+    """Points -> 0-100, the same soft curve as scoring.py (CURVE from points.py)."""
     return round(100 * (1 - math.exp(-points / CURVE)))
 
 

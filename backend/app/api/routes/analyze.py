@@ -69,6 +69,7 @@ from app.services.forensics.strings import analyze_strings
 from app.services.forensics.thumbnail import analyze_thumbnail
 from app.services.device.date_check import check_photo_date
 from app.services.forensics.service_traces import analyze_service_traces
+from app.services.combiner import combine
 from app.services.scoring import score_findings
 
 # A router is a group of related endpoints. main.py plugs it into the app
@@ -157,12 +158,46 @@ async def _run_tools(data: bytes, file_info: FileInfo) -> AnalysisResult:
 
     # Step 4: one overall answer from all findings together. Runs last, so
     # every tool's findings are in. Cheap (no image work), so no thread.
-    score = score_findings(result.findings)
+    # The score engine first (section scores + confidence), then the verdict
+    # rules on top of it. `ran` tells the engine which tools ran, for coverage.
+    combined = combine(result.findings, ran=tools_that_ran(result))
+    score = score_findings(result.findings, combined)
+    result.score_breakdown = combined
     result.risk_score = score.risk_score
     result.verdict = score.verdict
     result.verdict_summary = score.summary
     result.verdict_reasons = score.reasons
     return result
+
+
+# AnalysisResult field -> the tool name its findings carry. A field that is
+# set means that tool ran. (Device facts are descriptions, not checks, so
+# they are not listed: they belong to no score section.)
+RESULT_TOOLS: dict[str, str] = {
+    "digest": "digest",
+    "metadata": "metadata",
+    "jpeg_quality": "jpeg-quality",
+    "service": "service",
+    "c2pa": "c2pa",
+    "ela": "ela",
+    "strings": "strings",
+    "hidden_pixels": "hidden-pixels",
+    "stego": "stego",
+    "thumbnail": "thumbnail",
+    "noise": "noise",
+    "copy_move": "copy-move",
+    "jpeg_ghost": "jpeg-ghost",
+    "histogram": "histogram",
+    "luminance_gradient": "gradient",
+    "pca": "pca",
+    "gps": "gps",
+    "ocr": "ocr",
+}
+
+
+def tools_that_ran(result: AnalysisResult) -> list[str]:
+    """Tool names of every tool whose result is filled in."""
+    return [tool for field, tool in RESULT_TOOLS.items() if getattr(result, field) is not None]
 
 
 # Longest the device facts may take in all. They run alongside the image

@@ -8,6 +8,8 @@ WHAT IT DOES:
         - every finding from every tool   (list of Finding, see finding.py)
         - one overall risk score   (0-100)
         - one overall verdict      (Verdict)
+        - the score engine's breakdown: one Σ score per section and a
+          confidence level (CombinedScore, see services/combiner.py)
 
 HOW IT IS USED:
     POST /api/analyze  ->  returns an AnalysisResult
@@ -25,6 +27,7 @@ from enum import Enum
 from pydantic import BaseModel, Field
 
 from app.schemas.finding import Finding
+from app.services.combiner import CombinedScore
 from app.services.device.cves import CveReport
 from app.services.device.eol import SupportInfo
 from app.services.device.phone_lookup import DeviceInfo
@@ -178,6 +181,14 @@ class AnalysisResult(BaseModel):
     # The 1-3 finding titles that decided the verdict, strongest first.
     # Empty for "authentic" (nothing decided it: nothing was found).
     verdict_reasons: list[str] = Field(default_factory=list)
+
+    # How the score was made (score engine): one Σ score per section
+    # (File & metadata, Location, Provenance, Edit detection, Hidden data,
+    # Steganography, Lookups), and how far to trust the result: coverage
+    # (tools that ran), reliability (JPEG quality, re-saved by an app),
+    # agreement between sections -> confidence high / medium / low.
+    # The confidence never changes the verdict. None until scoring has run.
+    score_breakdown: CombinedScore | None = None
 
     # When the analysis ran, in UTC. Used in the PDF report as the timestamp.
     analyzed_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

@@ -355,3 +355,33 @@ def test_cors_refuses_other_headers_and_evil_sites(client):
     assert sneaky.status_code == 400
     evil = client.post("/api/analyze", files={"file": ("x.png", b"no", "image/png")}, headers={"Origin": "https://evil.vercel.app"})
     assert "access-control-allow-origin" not in evil.headers           # the browser hides the reply
+
+
+# ------------------------------------------------- score engine breakdown --
+SECTION_ORDER = ["file_metadata", "location", "provenance", "edits", "hidden_data", "steganography", "lookups"]
+
+
+def test_score_breakdown_is_returned(client, png_bytes):
+    body = post_file(client, "pic.png", png_bytes).json()
+    breakdown = body["score_breakdown"]
+    assert [s["id"] for s in breakdown["sections"]] == SECTION_ORDER
+    # Every built tool ran on this PNG, so every section with tools is fully covered.
+    assert breakdown["coverage"] == 1.0
+    assert all(s["coverage"] == 1.0 for s in breakdown["sections"] if s["tools_total"])
+    # "No camera metadata found" (LOW) is the only evidence: File & metadata.
+    by_id = {s["id"]: s for s in breakdown["sections"]}
+    assert "No camera metadata found" in by_id["file_metadata"]["reasons"]
+    # The engine's score is the score shown (authentic, inside its band).
+    assert breakdown["score"] == body["risk_score"]
+    # A clean PNG, all tools ran, nothing disagrees: high confidence.
+    assert breakdown["reliability"] == 1.0
+    assert breakdown["confidence_level"] == "high"
+
+
+def test_low_jpeg_quality_lowers_reliability_not_the_verdict(client):
+    body = post_file(client, "photo.jpg", _jpeg_at(40), "image/jpeg").json()
+    breakdown = body["score_breakdown"]
+    assert breakdown["reliability"] <= 0.5
+    assert any("JPEG quality 40" in note for note in breakdown["reliability_notes"])
+    # Pulls confidence down (all tools ran, sections agree: cube root of 0.5).
+    assert breakdown["confidence"] < 0.8
