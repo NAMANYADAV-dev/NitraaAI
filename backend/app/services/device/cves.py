@@ -228,10 +228,24 @@ def _severity(cve: dict) -> tuple[Severity, float | None]:
     return "unknown", None
 
 
+# Apple's NVD texts start with two fixed sentences ("The issue was addressed
+# with improved checks. This issue is fixed in iOS 17.5 and ...") and put
+# the part that matters, what an attacker can do, LAST, where the 240-char
+# cut removed it. Those two sentences add nothing here ("fixed in" is its
+# own field), so they are dropped before the cut.
+_SENTENCE_END = re.compile(r"(?<=\.)\s+(?=[A-Z])")
+_BOILERPLATE = re.compile(r"^(?:(?:This|The|An?) .{0,120}? (?:was|were|has been) addressed\b|This issue is fixed in\b)")
+
+
+def _drop_boilerplate(value: str) -> str:
+    kept = [part for part in _SENTENCE_END.split(value) if not _BOILERPLATE.match(part)]
+    return " ".join(kept) if kept else value
+
+
 def _summary(cve: dict) -> str | None:
     for text in cve.get("descriptions") or []:
         if isinstance(text, dict) and text.get("lang") == "en" and isinstance(text.get("value"), str):
-            value = " ".join(text["value"].split())
+            value = _drop_boilerplate(" ".join(text["value"].split()))
             return value if len(value) <= MAX_SUMMARY else value[: MAX_SUMMARY - 1].rstrip() + "…"
     return None
 
