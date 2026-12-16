@@ -120,7 +120,7 @@ interface PlaceGuessCardProps {
 export default function PlaceGuessCard({ result, hasGpsMap, onGuess }: PlaceGuessCardProps) {
   const file = useAnalysisStore((s) => s.file);
   const [step, setStep] = useState<Step>("checking");
-  const [provider, setProvider] = useState<PlaceGuessProvider>("gemini");
+  const [provider, setProvider] = useState<PlaceGuessProvider>("openai");
   const [guess, setGuess] = useState<PlaceGuess | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showMap, setShowMap] = useState(false);

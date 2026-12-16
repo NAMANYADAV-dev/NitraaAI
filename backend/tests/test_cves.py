@@ -404,3 +404,17 @@ def test_switched_off_sends_nothing(monkeypatch):
     server = use(monkeypatch, FakeNvd())
     assert run(os()).status == "disabled"
     assert server.requests == []
+
+
+def test_apple_boilerplate_is_dropped_so_the_impact_stays():
+    from app.services.device.cves import _drop_boilerplate
+
+    text = ("The issue was addressed with improved checks. This issue is fixed in Safari 17.5, iOS 16.7.8 and "
+            "iPadOS 16.7.8, iOS 17.5 and iPadOS 17.5, macOS Sonoma 14.5. An attacker with arbitrary read and "
+            "write capability may be able to bypass Pointer Authentication.")
+    assert _drop_boilerplate(text) == ("An attacker with arbitrary read and write capability may be able to "
+                                       "bypass Pointer Authentication.")
+    plain = "A use-after-free in the kernel allows a local attacker to gain root."
+    assert _drop_boilerplate(plain) == plain
+    only = "This issue is fixed in iOS 17.5."
+    assert _drop_boilerplate(only) == only          # nothing else left: kept as it is

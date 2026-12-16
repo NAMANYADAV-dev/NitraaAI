@@ -77,6 +77,19 @@ def no_internet_device_lookup(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_internet_vuln_explain(monkeypatch):
+    """The old-phone bug explanation runs automatically too. No test may
+    reach the real Gemini with it: calls go to a fake that answers 503, and
+    the kept answers and daily count start empty."""
+    from app.services.device import vuln_explain
+
+    vuln_explain.clear_cache()
+    monkeypatch.setattr(vuln_explain, "_transport", httpx.MockTransport(lambda _request: httpx.Response(503)))
+    yield
+    vuln_explain.clear_cache()
+
+
+@pytest.fixture(autouse=True)
 def no_internet_place_photos(monkeypatch):
     """No test may reach the real Wikimedia Commons: calls go to a fake that
     answers 503, and kept answers start empty."""

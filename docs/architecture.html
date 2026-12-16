@@ -205,7 +205,7 @@
                info (describes, never scores) | ai (AI estimate, never
                scored) | guard (security) | ext (outside service)
    ===================================================================== */
-const W = 2110, H = 1270;
+const W = 2110, H = 1310;
 const GROUPS = [
   // ---- column 1: browser
   { id: "g_browser", title: "Browser (Next.js)", x: 20, y: 60, w: 170, cols: 1, nodes: [
@@ -280,15 +280,16 @@ const GROUPS = [
     { id: "scene", n: "Scene + sun check", s: "p9", k: "ai", f: "planned · ONNX + math", d: "Indoor/outdoor, day/night; sun position from GPS + time compared with the scene." },
   ]},
   { id: "g_device", title: "Device facts (run alongside)", x: 680, y: 988, w: 400, cols: 2, nodes: [
-    { id: "phone", n: "Phone lookup", s: "built", k: "ai", f: "device/phone_lookup.py", d: "Which phone the make/model is, launch date, latest software. AI knowledge; only the text is sent." },
+    { id: "phone", n: "Phone lookup", s: "built", k: "ai", f: "device/phone_lookup.py", d: "Which phone the make/model is, launch date, latest software. Google Gemini only (free key), automatic; AI knowledge; only the make/model text is sent, cached 7 days." },
     { id: "software", n: "Software version", s: "built", k: "info", f: "device/software_version.py", d: "The OS version the photo's Software tag states." },
     { id: "datecheck", n: "Photo before launch?", s: "built", k: "info", f: "device/date_check.py", d: "Photo dated before the phone existed? INFO only." },
     { id: "eol", n: "Support status", s: "built", k: "info", f: "device/eol.py", d: "Is that OS version still supported?" },
     { id: "cves", n: "Known CVEs", s: "built", k: "info", f: "device/cves.py", d: "Known bugs for that version. Descriptions, never scored." },
+    { id: "vulnexplain", n: "Bugs in plain words", s: "built", k: "ai", f: "device/vuln_explain.py", d: "Only for an OLD phone (updates ended, or bugs used in real attacks): Google Gemini explains the NVD/CISA bug list in simple words + what to do. Sends phone name, version, update status and the public bug list (text), never the photo. Invented CVE IDs are dropped; severity, 'used in attacks' and 'fixed in' stay NVD/CISA facts. Cached 7 days, 300 new answers/day. Device tab 'In plain words' + report. Never scored." },
     { id: "aicheck", n: "AI cross-check", s: "p9", k: "ai", f: "planned · one cached call per phone model", d: "Planned upgrade. Official facts stay the truth; AI only verifies them. Agrees → '✓ Cross-checked by AI'. Disagrees → official value stays + a warning with reason and link. Down → official value only. Never changes a value, never scored. Gaps show 'Not found' + an 'Ask AI' button." },
   ]},
-  { id: "g_extdev", title: "Outside", x: 680, y: 1148, w: 400, cols: 2, outside: true, nodes: [
-    { id: "gem_dev", n: "Gemini / OpenAI", s: "ext", k: "ext", d: "Phone knowledge today; planned: the AI cross-check with Google Search grounding (source links), OpenAI as second opinion. Only make/model text and the official facts are sent." },
+  { id: "g_extdev", title: "Outside", x: 680, y: 1185, w: 400, cols: 2, outside: true, nodes: [
+    { id: "gem_dev", n: "Google Gemini", s: "ext", k: "ext", d: "Gemini key = ONLY the phone jobs (owner's key split, 2026-12-16): the phone lookup and the old-phone bug explanation, both automatic, text only, never the photo. Free tier, no Google Search grounding. No Gemini key → only these two are off; OpenAI never stands in." },
     { id: "wikidata", n: "Wikidata", s: "p9", k: "ext", d: "Planned: the official source for the phone lookup (name, launch date). Free." },
     { id: "eoldate", n: "endoflife.date", s: "ext", k: "ext", d: "Free support-status API." },
     { id: "nvd", n: "NVD + CISA KEV", s: "ext", k: "ext", d: "Public CVE databases. Planned: also verifies every CVE ID the AI mentions." },
@@ -340,16 +341,16 @@ const GROUPS = [
   // ---- column 7: on-click extras
   { id: "g_click", title: "On-click extras (button + consent)", x: 1640, y: 40, w: 220, cols: 1, nodes: [
     { id: "compare", n: "POST /api/compare", s: "built", k: "measure", f: "routes/compare.py · forensics/compare.py", d: "Two images: same picture, crop, paste or different." },
-    { id: "placeguess", n: "POST /api/place-guess", s: "built", k: "ai", f: "routes/place_guess.py · location/gemini.py", d: "'Ask AI where this is'. Smaller copy, ALL metadata removed, OCR marked untrusted. Never scores." },
+    { id: "placeguess", n: "POST /api/place-guess", s: "built", k: "ai", f: "routes/place_guess.py · location/gemini.py · openai_chat.py", d: "'Ask AI where this is'. OpenAI ONLY (owner's key split, 2026-12-16); no OpenAI key → button hidden, Gemini never stands in. Smaller copy, ALL metadata removed, OCR marked untrusted. Never scores." },
     { id: "placephotos", n: "POST /api/place-photos", s: "built", k: "info", f: "routes/place_photos.py", d: "2-3 photos of the guessed place." },
     { id: "placesummary", n: "POST /api/place-summary", s: "built", k: "info", f: "routes/place_summary.py · location/wikipedia.py", d: "Wikipedia summary + GPS-vs-AI location cross-check." },
     { id: "revbtn", n: "Reverse-search buttons", s: "built", k: "info", f: "tools/WebSearchPanel.tsx", d: "Clean copy made in the browser; buttons only OPEN Lens, Bing, Yandex, TinEye." },
-    { id: "landmark", n: "Landmark 2nd opinion", s: "p9", k: "ai", f: "planned · CLIP, local", d: "A local model checks Gemini's place; nothing sent to Google." },
+    { id: "landmark", n: "Landmark 2nd opinion", s: "p9", k: "ai", f: "planned · CLIP, local", d: "A local model checks the AI's place; nothing sent outside." },
     { id: "prnu", n: "PRNU camera match", s: "p8", k: "measure", f: "planned · NumPy", d: "Builds the camera's sensor fingerprint from reference photos and matches (PCE score)." },
   ]},
   // ---- column 8: outside services
   { id: "g_ext", title: "Outside services", x: 1910, y: 40, w: 180, cols: 1, outside: true, nodes: [
-    { id: "gem_place", n: "Gemini / OpenAI", s: "ext", k: "ext", d: "Place guess from a small, metadata-free copy." },
+    { id: "gem_place", n: "OpenAI", s: "ext", k: "ext", d: "Place guess from a small, metadata-free copy (paid key, store=false). The only outside AI that ever sees the photo, and only after the user's click + consent." },
     { id: "wikimedia", n: "Wikimedia Commons", s: "ext", k: "ext", d: "Photos of the place." },
     { id: "wikipedia", n: "Wikipedia", s: "ext", k: "ext", d: "Short place description." },
     { id: "vtapi", n: "VirusTotal", s: "ext", k: "ext", d: "Hash reputation." },
@@ -395,6 +396,9 @@ const EDGES = [
   ["software", "cves", "OS version"],
   ["eol", "eoldate", "version"],
   ["cves", "nvd", "version"],
+  ["cves", "vulnexplain", "bug list (NVD + CISA)"],
+  ["eol", "vulnexplain", "updates ended?"],
+  ["vulnexplain", "gem_dev", "phone, version, bug list (text only)"],
   ["ela", "heatmap", "map"],
   ["noise", "heatmap", "map"],
   ["copymove", "heatmap", "map"],
@@ -800,7 +804,7 @@ const TRACE = [
   ["upload"], ["origin"], ["rate"], ["validate"], ["gate"],
   ["digest", "metadata", "jpegq", "preview", "gps", "ocr"],
   ["service", "c2pa", "ela", "thumb", "noise", "copymove", "ghosts", "histogram", "gradient", "pca", "strings", "payload", "hiddenpx", "stego", "st_meta", "st_struct", "st_pixel", "st_stat", "st_freq", "st_payload", "st_view", "nominatim"],
-  ["phone", "software", "datecheck", "eol", "cves", "gem_dev", "eoldate", "nvd"],
+  ["phone", "software", "datecheck", "eol", "cves", "vulnexplain", "gem_dev", "eoldate", "nvd"],
   ["sc_facts", "sc_loc", "sc_prov", "sc_edit", "sc_hidden", "sc_stego", "sc_lookups"],
   ["combiner"], ["scoring"], ["result"],
   ["t_overview", "t_camera", "t_edits", "t_hidden", "t_location", "t_compare", "magnifier"],
@@ -814,7 +818,7 @@ const TRACE_TEXT = [
   "Analysis gate: wait for a free slot; the time limit starts.",
   "File facts first: hashes, metadata, JPEG quality, GPS, OCR.",
   "Every forensic tool runs in turn and adds its findings.",
-  "Device lookups were running alongside; they finish now (descriptions only, never scored).",
+  "Device lookups were running alongside; for an old phone Gemini then explains its bugs in plain words. They finish now (descriptions only, never scored).",
   "New score engine, layer 1: each section adds up its own findings into a Σ section score + coverage.",
   "Layer 2: the Score combiner mixes the section scores, boosts same-region evidence, lowers weak checks on compressed photos, and sets a confidence level.",
   "Layer 3: the Risk score engine applies the verdict rules and bands, and picks the top reasons.",

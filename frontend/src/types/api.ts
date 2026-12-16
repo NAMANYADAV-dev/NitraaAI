@@ -1060,6 +1060,37 @@ export interface CveReport {
   source: string;
 }
 
+/** One bug from OUR list, explained by Gemini (vuln_explain.py). */
+export interface ExplainedBug {
+  /** "CVE-2024-23222": always one we sent (invented ids are dropped). */
+  id: string;
+  /** The AI's plain-words sentence (plain text). */
+  what_it_means: string;
+  /** From NVD, not the AI. */
+  severity: CveSeverity;
+  /** On CISA's list (ours, not the AI's). */
+  exploited: boolean;
+  fixed_in: string | null;
+  url: string;
+}
+
+/** Gemini's plain-words explanation of an OLD phone's known bugs. */
+export interface VulnExplanation {
+  /** found / busy (daily limit or 429) / unavailable / disabled (no Gemini
+   *  key) / skipped (new phone, or no bug list) */
+  status: "found" | "busy" | "unavailable" | "disabled" | "skipped";
+  phone: string | null;
+  software: string | null;
+  summary: string | null;
+  /** Bugs used in real attacks first. */
+  bugs: ExplainedBug[];
+  advice: string | null;
+  reason: string | null;
+  note: string;
+  source: string;
+  is_ai_answer: boolean;
+}
+
 export interface ServiceClue {
   service: string;
   kind: string;
@@ -1191,6 +1222,8 @@ export interface AnalysisResult {
   device_software?: OsVersion | null;
   device_support?: SupportInfo | null;
   device_cves?: CveReport | null;
+  /** Gemini explains the bugs of an OLD phone. Optional: older servers lack it. */
+  device_vulns?: VulnExplanation | null;
   /** 0 = nothing suspicious ... 100 = very dangerous. */
   risk_score: number;
   verdict: Verdict;

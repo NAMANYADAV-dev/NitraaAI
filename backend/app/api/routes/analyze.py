@@ -49,6 +49,7 @@ from app.services.device.cves import CveReport, find_cves
 from app.services.device.eol import SupportInfo, check_support
 from app.services.device.phone_lookup import lookup_device
 from app.services.device.software_version import OsVersion, read_os_version
+from app.services.device.vuln_explain import VulnExplanation, explain_vulnerabilities
 from app.services.forensics.copy_move import analyze_copy_move
 from app.services.forensics.digest import analyze_digest
 from app.services.forensics.ela import analyze_ela
@@ -154,7 +155,7 @@ async def _run_tools(data: bytes, file_info: FileInfo) -> AnalysisResult:
         # Photo dated before the phone came out? INFO only (an AI date).
         result.findings.extend(check_photo_date(result.metadata.taken_at, result.device))
         # Also descriptions only: an old phone does not make a photo fake.
-        result.device_support, result.device_cves = await facts_task
+        result.device_support, result.device_cves, result.device_vulns = await facts_task
     finally:
         # If a tool failed or the time limit hit (503), stop the lookups.
         for task in (device_task, facts_task):
@@ -219,16 +220,21 @@ DEVICE_FACTS_WAIT_S = 25.0
 
 async def _device_facts(
     make: str | None, model: str | None, os_version: OsVersion | None
-) -> tuple[SupportInfo, CveReport]:
-    """Support status + known bugs, both at once. Never raises."""
+) -> tuple[SupportInfo, CveReport, VulnExplanation]:
+    """Support status + known bugs (both at once), then - only for an old
+    phone - Gemini's plain-words explanation of those bugs. Never raises."""
     try:
-        return await asyncio.wait_for(
+        support, cves = await asyncio.wait_for(
             asyncio.gather(check_support(make, model, os_version), find_cves(os_version)),
             timeout=DEVICE_FACTS_WAIT_S,
         )
     except asyncio.TimeoutError:
         slow = "The lookup took too long. Try again later."
-        return SupportInfo(status="unavailable", reason=slow), CveReport(status="unavailable", reason=slow)
+        support, cves = SupportInfo(status="unavailable", reason=slow), CveReport(status="unavailable", reason=slow)
+    # Needs the bug list, so it runs after. Has its own time limit; it
+    # decides by itself when to skip (new phone, no bugs, no key).
+    vulns = await explain_vulnerabilities(make, model, os_version, support, cves)
+    return support, cves, vulns
 
 
 async def _run_forensic_tools(result: AnalysisResult, data: bytes, file_info: FileInfo, run, deadline: Deadline) -> None:

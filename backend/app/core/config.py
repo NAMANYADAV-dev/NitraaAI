@@ -155,11 +155,16 @@ class Settings(BaseSettings):
     # takes images, the fastest 3.5 model. Google renames models: when it
     # does, set GEMINI_MODEL to the new name. Empty = the button is hidden.
     gemini_model: str = "gemini-3.5-flash-lite"
-    # ---- OpenAI instead of Gemini (optional, PAID) -----------------------
-    # When OPENAI_API_KEY is set, "Ask AI where this is" and the phone lookup
-    # use OpenAI; empty = the free Gemini key above. OpenAI bills per use:
-    # the limits below (place_guess_*, device_lookup_daily_limit) also cap
-    # the bill. SecretStr: hidden when printed or logged.
+    # ---- Which key does what (owner's decision 2026-12-16) ---------------
+    # GEMINI_API_KEY (free): ONLY the phone jobs, automatic on every upload
+    #   that names a phone: the phone lookup (launch, latest version) and
+    #   the explanation of an old phone's known bugs. Gets text only, never
+    #   the photo. Empty = those two turn off.
+    # OPENAI_API_KEY (paid): ONLY "Ask AI where this is" (after the user's
+    #   click: reads the photo and its signs, names the place; Wikipedia adds
+    #   facts). Empty = that button is hidden. No key stands in for the other.
+    # OpenAI bills per use: place_guess_* below also cap the bill.
+    # SecretStr: hidden when printed or logged.
     openai_api_key: SecretStr = SecretStr("")
     # A model that reads images and gives JSON answers. gpt-5.6-luna: OpenAI's
     # cheapest current tier ($0.20 / $1.20 per 1M tokens, checked 2026-12-12),
@@ -179,6 +184,12 @@ class Settings(BaseSettings):
     # per model, so this limit counts only NEW models, for the whole site.
     device_lookup_enabled: bool = True
     device_lookup_daily_limit: int = 300
+    # Plain-words explanation of an OLD phone's known bugs
+    # (services/device/vuln_explain.py): automatic, Gemini key only, sends
+    # the phone name, software version and the PUBLIC bug list (NVD/CISA),
+    # never the photo. Kept 7 days per version; this caps NEW ones a day.
+    # Switched off together with the device lookup (DEVICE_LOOKUP_ENABLED).
+    vuln_explain_daily_limit: int = 300
 
     # ---- Photos of the AI-guessed place (location/place_photos.py) -------
     # After "Ask AI where this is", 2-3 photos of that place from Wikimedia

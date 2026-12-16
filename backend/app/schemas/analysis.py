@@ -32,6 +32,7 @@ from app.services.device.cves import CveReport
 from app.services.device.eol import SupportInfo
 from app.services.device.phone_lookup import DeviceInfo
 from app.services.device.software_version import OsVersion
+from app.services.device.vuln_explain import VulnExplanation
 from app.services.forensics.copy_move import CopyMoveResult
 from app.services.forensics.service_traces import ServiceTracesResult
 from app.services.forensics.digest import DigestResult
@@ -185,6 +186,11 @@ class AnalysisResult(BaseModel):
     # Both describe the device: they add no findings and never score - an
     # old phone does not make a photo fake.
     device_cves: CveReport | None = None
+    # Phase 5d - plain-words explanation of those bugs (Google Gemini), ONLY
+    # for an old phone (updates ended, or bugs used in real attacks). Sends
+    # the phone name, version and the public bug list, never the photo.
+    # An AI description: no findings, never scores.
+    device_vulns: VulnExplanation | None = None
 
     # Overall risk: 0 = nothing suspicious ... 100 = very dangerous.
     # `ge`/`le` make Pydantic reject numbers outside 0-100.

@@ -151,3 +151,36 @@ def test_lookups_are_cancelled_when_the_analysis_stops(client, monkeypatch):
     assert time.monotonic() - started < 1.4     # did not wait for the sites
     time.sleep(0.3)
     assert finished == []                        # the requests were stopped
+
+
+# ------------------------------------------- Gemini explains the old bugs --
+def test_old_phone_gets_a_bug_explanation_that_never_scores(client, monkeypatch):
+    from app.services.device import vuln_explain
+    from tests.test_vuln_explain import FakeGemini, gemini_says, use
+
+    _sites_up(monkeypatch)
+    use(monkeypatch)                                       # test key, not backend/.env
+    without = _post(client, _jpeg()).json()               # Gemini answers 503 (conftest's fake)
+    assert without["device_vulns"]["status"] == "unavailable"
+
+    vuln_explain.clear_cache()
+    fake = FakeGemini(gemini_says({"summary": "Old software with holes attackers use.",
+                                   "bugs": [{"id": "CVE-2024-23222", "what_it_means": "A bad web page can run code."}],
+                                   "advice": "Update to iOS 17.3 or later."}))
+    monkeypatch.setattr(vuln_explain, "_transport", httpx.MockTransport(fake.handle))
+    body = _post(client, _jpeg()).json()
+
+    vulns = body["device_vulns"]
+    assert vulns["status"] == "found" and vulns["is_ai_answer"] is True
+    assert vulns["bugs"][0]["id"] == "CVE-2024-23222" and vulns["bugs"][0]["exploited"] is True
+    assert len(fake.requests) == 1
+    assert b"image/jpeg" not in fake.requests[0].content          # never the photo
+    for key in ("risk_score", "verdict", "verdict_summary", "verdict_reasons", "findings"):
+        assert body[key] == without[key], key
+
+
+def test_no_bug_list_means_no_explanation(client):
+    # conftest's fakes: NVD down -> nothing to explain, nothing sent.
+    body = _post(client, _jpeg()).json()
+    assert body["device_cves"]["status"] == "unavailable"
+    assert body["device_vulns"]["status"] == "skipped"

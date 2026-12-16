@@ -67,7 +67,6 @@ import httpx
 from pydantic import BaseModel
 
 from app.core.config import get_settings
-from app.services import openai_chat
 from app.services.location.gemini import (
     GEMINI_URL,
     THINKING_LEVEL,
@@ -82,8 +81,6 @@ MAX_INPUT = 60                # longest make / model text sent
 MAX_NAME = 80
 MAX_SOFTWARE = 80
 MAX_OUTPUT_TOKENS = 256
-OPENAI_MAX_TOKENS = 2048      # OpenAI counts its reasoning in this too
-OPENAI_SOURCE = "OpenAI (AI knowledge, no web search)"
 CACHE_SIZE = 500
 CACHE_TTL_S = 7 * 24 * 3600.0
 NOTE = (
@@ -302,20 +299,13 @@ async def lookup_device(make: str | None, model: str | None,
     sent = {"make": make, "model": model}
     if not model:                             # a make alone ("OPPO") says nothing about the device
         return DeviceInfo(status="skipped", reason="The photo does not name its camera model.", **sent)
-    openai = openai_chat.setup()
+    # Owner's decision 2026-12-16: the phone jobs use ONLY the Gemini key
+    # (OpenAI is kept for the place guess). No Gemini key = this turns off.
     setup = _setup()
-    if (openai is None and setup is None) or not get_settings().device_lookup_enabled:
+    if setup is None or not get_settings().device_lookup_enabled:
         return DeviceInfo(status="disabled", reason="Device lookup is not set up on this server.", **sent)
-    if openai:                                # the owner's paid key wins over the free one
-        sent["source"] = OPENAI_SOURCE
 
     async def call(http: httpx.AsyncClient) -> httpx.Response:
-        if openai:
-            question = _request_body(make, model, thinking=False)["contents"][0]["parts"][0]["text"]
-            return await openai_chat.ask(
-                http, openai, system=SYSTEM_INSTRUCTION, question=question, schema=ANSWER_SCHEMA,
-                name="device_lookup", max_tokens=OPENAI_MAX_TOKENS,
-            )
         return await _ask(make, model, setup[1], setup[0], http)
 
     cache_key = ((make or "").lower(), model.lower())
