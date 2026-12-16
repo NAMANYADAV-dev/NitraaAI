@@ -70,7 +70,7 @@ def save(rgb: np.ndarray, fmt: str = "JPEG", exif: Image.Exif | None = None) -> 
 
 def picture(component) -> np.ndarray:
     """A component's grey picture as a float array."""
-    assert component.image.startswith("data:image/png;base64,")
+    assert component.image.startswith("data:image/webp;base64,")
     data = base64.b64decode(component.image.split(",", 1)[1])
     return np.asarray(Image.open(io.BytesIO(data)).convert("L"), dtype=np.float64)
 
@@ -160,7 +160,7 @@ def test_big_photo_is_shrunk():
     big = np.asarray(Image.fromarray(scene()).resize((4000, 2667)))
     result = analyze_pca(save(big))
     assert result.downscaled and result.analysed_width == 1600
-    assert all(max(picture(c).shape) <= 900 for c in result.components)
+    assert all(max(picture(c).shape) <= 640 for c in result.components)
 
 
 def test_tiny_and_broken_files():
@@ -187,7 +187,7 @@ def test_api_returns_the_pca_view(client):
     pca = response.json()["pca"]
     assert pca["applicable"] is True
     assert [c["number"] for c in pca["components"]] == [1, 2, 3]
-    assert all(c["image"].startswith("data:image/png;base64,") for c in pca["components"])
+    assert all(c["image"].startswith("data:image/webp;base64,") for c in pca["components"])
     titles = [f["title"] for f in response.json()["findings"] if f["tool"] == "pca"]
     assert titles == [READY]
 

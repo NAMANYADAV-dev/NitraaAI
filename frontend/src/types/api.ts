@@ -322,7 +322,7 @@ export interface ElaResult {
   downscaled: boolean;
   max_error: number | null;
   mean_error: number | null;
-  /** The ELA picture as "data:image/png;base64,...": usable as <img src>. */
+  /** The ELA picture as "data:image/webp;base64,...": usable as <img src>. */
   image: string | null;
   hotspots: ElaHotspot[];
   findings: Finding[];
@@ -412,7 +412,7 @@ export interface NoiseResult {
   typical_noise: number | null;
   /** Share of squares that stood out as too smooth. */
   smooth_share: number | null;
-  /** Noise map as "data:image/png;base64,..." (bright = more grain). */
+  /** Noise map as "data:image/webp;base64,..." (bright = more grain). */
   image: string | null;
   hotspots: NoiseHotspot[];
   findings: Finding[];
@@ -448,7 +448,7 @@ export interface CopyMoveResult {
   pattern_detected: boolean;
   clones: ClonePair[];
   /** Faded photo with copy A in saffron and copy B in teal,
-   *  "data:image/png;base64,...". `null` when nothing was copied. */
+   *  "data:image/webp;base64,...". `null` when nothing was copied. */
   image: string | null;
   findings: Finding[];
 }
@@ -477,7 +477,7 @@ export interface JpegGhostResult {
   /** Share of detailed squares carrying that earlier ghost. */
   ghost_share: number | null;
   areas: GhostArea[];
-  /** Ghost map, "data:image/png;base64,..." (dark = carries the ghost). */
+  /** Ghost map, "data:image/webp;base64,..." (dark = carries the ghost). */
   image: string | null;
   /** The quality the ghost map was made at. */
   map_quality: number | null;
@@ -529,7 +529,7 @@ export interface LuminanceGradientResult {
   downscaled: boolean;
   /** Slope that shows as full brightness (0-255 per pixel). Under 1 = almost flat. */
   full_strength: number | null;
-  /** The gradient picture, "data:image/png;base64,...". Colour = direction
+  /** The gradient picture, "data:image/webp;base64,...". Colour = direction
    *  brightness rises (red = right, hue 0.25 = up, cyan = left, 0.75 = down),
    *  brightness = how steep. */
   image: string | null;
@@ -544,7 +544,7 @@ export interface PcaComponent {
   variance_share: number;
   /** Direction in (R, G, B), unit length. */
   axis: number[];
-  /** Grey picture, "data:image/png;base64,...". Mid-grey = the photo's average. */
+  /** Grey picture, "data:image/webp;base64,...". Mid-grey = the photo's average. */
   image: string | null;
 }
 

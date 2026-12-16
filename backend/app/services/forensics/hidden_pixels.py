@@ -26,19 +26,19 @@ WHAT IT DOES NOT DO:
     different trick, checked in Phase 4.
 """
 
-import base64
 import io
 
 import numpy as np
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
+from app.core.data_url import MAP_MAX_SIDE, webp_data_url
 from app.schemas.finding import Finding, Severity
 
 TOOL = "hidden-pixels"
 
 MAX_ANALYSIS_PIXELS = 16_000_000  # bigger images are scaled down first
-PREVIEW_MAX_SIDE = 900            # the "revealed" picture sent to the browser
+PREVIEW_MAX_SIDE = MAP_MAX_SIDE            # the "revealed" picture sent to the browser
 MAX_SAMPLES = 200_000             # pixels sampled when counting colours (speed)
 
 # Invisible pixels "hold content" when they use many different colours and
@@ -75,7 +75,7 @@ VISIBLE_STRENGTH = 0.25
 
 
 def _pixel_map(rgba: Image.Image) -> str:
-    """The hidden-pixel view, as a PNG data URL (at most 900 px).
+    """The hidden-pixel view, as a WebP data URL (at most 640 px).
 
     Every pixel is drawn over a grey checkerboard:
       - VISIBLE pixels (any opacity) at only 25% strength, so the normal
@@ -102,12 +102,10 @@ def _pixel_map(rgba: Image.Image) -> str:
 
 
 def _data_url(rgb: np.ndarray) -> str:
-    """Encode an RGB array as a small PNG data URL (at most 900 px)."""
+    """Encode an RGB array as a small WebP data URL (at most 640 px)."""
     picture = Image.fromarray(rgb, "RGB")
     picture.thumbnail((PREVIEW_MAX_SIDE, PREVIEW_MAX_SIDE), Image.Resampling.NEAREST)
-    buffer = io.BytesIO()
-    picture.save(buffer, "PNG", optimize=True)
-    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    return webp_data_url(picture, resample=Image.Resampling.NEAREST)
 
 
 def analyze_hidden_pixels(data: bytes) -> HiddenPixelsResult:

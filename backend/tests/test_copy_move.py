@@ -156,8 +156,8 @@ def test_clone_in_a_png_is_found():
     assert abs(result.clones[0].shift_y - SHIFT_Y) <= 3
 
 
-def test_preview_is_a_png():
-    assert cloned().image.startswith("data:image/png;base64,")
+def test_preview_is_a_webp():
+    assert cloned().image.startswith("data:image/webp;base64,")
 
 
 # ---------------------------------------------------------------- patterns --

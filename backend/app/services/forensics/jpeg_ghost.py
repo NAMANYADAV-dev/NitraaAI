@@ -55,13 +55,13 @@ HONEST LIMITS (also told to the user):
     - Very small areas (under about 1 % of the photo) are not reported.
 """
 
-import base64
 import io
 
 import numpy as np
 from PIL import Image
 from pydantic import BaseModel, Field
 
+from app.core.data_url import MAP_MAX_SIDE, webp_data_url
 from app.schemas.finding import Finding, Severity
 from app.services.forensics.jpeg_quality import analyze_jpeg_quality
 from app.services.forensics.noise import _group_areas
@@ -82,7 +82,7 @@ MAJORITY = 0.5                    # this share of squares with one ghost: whole 
 MIN_AREA_SHARE = 0.01             # an area must cover at least 1 % of the photo ...
 MAX_AREA_SHARE = 0.40             # ... and at most 40 % (more is "the photo", not "an area")
 MAX_AREAS = 3
-PREVIEW_MAX_SIDE = 900
+PREVIEW_MAX_SIDE = MAP_MAX_SIDE
 
 # EXIF orientation -> how to turn the stored picture upright (same table
 # Pillow's ImageOps.exif_transpose uses).
@@ -119,7 +119,7 @@ class JpegGhostResult(BaseModel):
     earlier_quality: int | None = None
     ghost_share: float | None = None          # share of detailed squares with that ghost
     areas: list[GhostArea] = Field(default_factory=list)
-    # Ghost map at the deciding quality, "data:image/png;base64,...":
+    # Ghost map at the deciding quality, "data:image/webp;base64,...":
     # dark = changes little at that quality = carries its ghost.
     image: str | None = None
     map_quality: int | None = None
@@ -173,9 +173,7 @@ def _preview(level: np.ndarray, orientation: int) -> str:
     picture = Image.fromarray(_upright(shown, orientation))
     picture = picture.resize((picture.width * 8, picture.height * 8), Image.Resampling.NEAREST)
     picture.thumbnail((PREVIEW_MAX_SIDE, PREVIEW_MAX_SIDE))
-    buffer = io.BytesIO()
-    picture.save(buffer, "PNG", optimize=True)
-    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    return webp_data_url(picture)
 
 
 # ---------------------------------------------------------------------------

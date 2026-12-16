@@ -36,19 +36,19 @@ HOW IT WORKS:
        scaled so the steepest 1 % is full brightness.
 """
 
-import base64
 import io
 
 import numpy as np
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
+from app.core.data_url import MAP_MAX_SIDE, webp_data_url
 from app.schemas.finding import Finding, Severity
 
 TOOL = "gradient"
 
 MAX_SIDE = 1600           # analysis size (longest side, pixels)
-PREVIEW_MAX_SIDE = 900    # the picture sent to the browser
+PREVIEW_MAX_SIDE = MAP_MAX_SIDE    # the picture sent to the browser
 BLUR = 1                  # light blur (box radius, applied twice)
 BRIGHT_PERCENTILE = 99    # this percentile of steepness = full brightness
 CONTRAST = 0.6            # < 1 lifts gentle slopes so shapes stay visible
@@ -64,7 +64,7 @@ class LuminanceGradientResult(BaseModel):
     downscaled: bool = False
     # Steepness that shows as full brightness (0-255 per pixel, after blur).
     full_strength: float | None = None
-    # The gradient picture, "data:image/png;base64,...".
+    # The gradient picture, "data:image/webp;base64,...".
     image: str | None = None
     findings: list[Finding] = Field(default_factory=list)
 
@@ -106,9 +106,7 @@ def _hsv_to_rgb(h: np.ndarray, s: float, v: np.ndarray) -> np.ndarray:
 def _data_url(rgb: np.ndarray) -> str:
     picture = Image.fromarray(rgb, "RGB")
     picture.thumbnail((PREVIEW_MAX_SIDE, PREVIEW_MAX_SIDE))
-    buffer = io.BytesIO()
-    picture.save(buffer, "PNG", optimize=True)
-    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    return webp_data_url(picture)
 
 
 # ---------------------------------------------------------------------------

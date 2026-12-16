@@ -12,7 +12,7 @@ WHAT IT CHECKS:
     3. Flat areas stay dark; an almost flat picture says so.
     4. The picture is in the photo's upright orientation (EXIF "rotate me"
        flag applied), so it lines up with the photo in the slider.
-    5. Big photos are shrunk to 1600 px for the maths and 900 px for the
+    5. Big photos are shrunk to 1600 px for the maths and 640 px for the
        picture; tiny or broken files are not applicable.
     6. It is a view only: its note never changes the score.
     7. /api/analyze runs it and returns its result in `luminance_gradient`,
@@ -50,7 +50,7 @@ def save(grey: np.ndarray, fmt: str = "PNG", exif: Image.Exif | None = None) -> 
 
 def picture(result) -> np.ndarray:
     """The gradient picture as an RGB array."""
-    assert result.image.startswith("data:image/png;base64,")
+    assert result.image.startswith("data:image/webp;base64,")
     data = base64.b64decode(result.image.split(",", 1)[1])
     return np.asarray(Image.open(io.BytesIO(data)).convert("RGB"), dtype=np.float64)
 
@@ -151,7 +151,7 @@ def test_big_photo_is_shrunk():
     result = analyze_luminance_gradient(save(big, "JPEG"))
     assert result.downscaled
     assert result.analysed_width == 1600
-    assert max(picture(result).shape[:2]) <= 900
+    assert max(picture(result).shape[:2]) <= 640
 
 
 def test_tiny_and_broken_files():
@@ -177,7 +177,7 @@ def test_api_returns_the_gradient_view(client):
     assert response.status_code == 200
     gradient = response.json()["luminance_gradient"]
     assert gradient["applicable"] is True
-    assert gradient["image"].startswith("data:image/png;base64,")
+    assert gradient["image"].startswith("data:image/webp;base64,")
     titles = [f["title"] for f in response.json()["findings"] if f["tool"] == "gradient"]
     assert titles == [READY]
 

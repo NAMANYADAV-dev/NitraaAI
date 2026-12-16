@@ -59,13 +59,13 @@ LIMITS:
     again at low JPEG quality more than once, can be missed.
 """
 
-import base64
 import io
 
 import numpy as np
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
+from app.core.data_url import MAP_MAX_SIDE, webp_data_url
 from app.schemas.finding import Finding, Severity
 
 TOOL = "copy-move"
@@ -87,7 +87,7 @@ MAX_CLONES = 2
 MAX_SHIFTS_CHECKED = 20 # only the strongest shifts are looked at (patterns make hundreds)
 GRAPHIC_RANGE = 2       # a pixel whose 3 x 3 neighbourhood varies this little is "perfectly flat"
 GRAPHIC_SHARE = 0.3     # twins whose area is more flat than this: a drawn graphic (LOW)
-PREVIEW_MAX_SIDE = 900
+PREVIEW_MAX_SIDE = MAP_MAX_SIDE
 
 
 class ClonePair(BaseModel):
@@ -114,7 +114,7 @@ class CopyMoveResult(BaseModel):
     blocks_compared: int = 0
     pattern_detected: bool = False      # a repeating pattern was found and set aside
     clones: list[ClonePair] = Field(default_factory=list)
-    # Picture with both copies coloured in, "data:image/png;base64,...".
+    # Picture with both copies coloured in, "data:image/webp;base64,...".
     image: str | None = None
     findings: list[Finding] = Field(default_factory=list)
 
@@ -242,9 +242,7 @@ def _preview(grey: np.ndarray, regions: list[tuple[np.ndarray, np.ndarray]]) -> 
             rgb[mask] = rgb[mask] * 0.35 + colour * 0.65
     picture = Image.fromarray(rgb.astype(np.uint8), "RGB")
     picture.thumbnail((PREVIEW_MAX_SIDE, PREVIEW_MAX_SIDE))
-    buffer = io.BytesIO()
-    picture.save(buffer, "PNG", optimize=True)
-    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    return webp_data_url(picture)
 
 
 # ---------------------------------------------------------------------------

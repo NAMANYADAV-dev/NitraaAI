@@ -39,19 +39,19 @@ HOW IT WORKS:
        its distance from the average reaches black or white.
 """
 
-import base64
 import io
 
 import numpy as np
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
+from app.core.data_url import MAP_MAX_SIDE, webp_data_url
 from app.schemas.finding import Finding, Severity
 
 TOOL = "pca"
 
 MAX_SIDE = 1600           # analysis size (longest side, pixels)
-PREVIEW_MAX_SIDE = 900    # the pictures sent to the browser
+PREVIEW_MAX_SIDE = MAP_MAX_SIDE    # the pictures sent to the browser
 STRETCH_PERCENTILE = 99.5 # this far from the average = black / white
 # Colour left over after component 1 (standard deviation of components 2
 # and 3 together, in 0-255 levels) below this = "little colour": grey, a
@@ -69,7 +69,7 @@ class PcaComponent(BaseModel):
     number: int                       # 1, 2 or 3
     variance_share: float             # share of all colour variation (0-1)
     axis: list[float]                 # direction in (R, G, B), unit length
-    image: str | None = None          # "data:image/png;base64,..." grey picture
+    image: str | None = None          # "data:image/webp;base64,..." grey picture
 
 
 class PcaResult(BaseModel):
@@ -119,9 +119,7 @@ def _stretch(projection: np.ndarray) -> np.ndarray:
 def _data_url(grey: np.ndarray) -> str:
     picture = Image.fromarray(grey, "L")
     picture.thumbnail((PREVIEW_MAX_SIDE, PREVIEW_MAX_SIDE))
-    buffer = io.BytesIO()
-    picture.save(buffer, "PNG", optimize=True)
-    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    return webp_data_url(picture)
 
 
 # ---------------------------------------------------------------------------
