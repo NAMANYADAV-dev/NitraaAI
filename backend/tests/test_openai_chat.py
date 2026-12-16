@@ -1,20 +1,20 @@
 """
-Tests for OpenAI as the optional, paid stand-in for Gemini
-(services/openai_chat.py, used by location/gemini.py and
-device/phone_lookup.py).
+Tests for OpenAI (services/openai_chat.py), which since the owner's
+decision of 2026-12-16 does ONE job: the place guess (location/gemini.py).
+The phone jobs (device/phone_lookup.py) use only the Gemini key.
 
 NO INTERNET: a fake OpenAI (httpx.MockTransport) records every request.
 
 WHAT IT CHECKS:
-    1. Which AI: OpenAI when OPENAI_API_KEY is set, Gemini otherwise; the
-       availability route names it so the website can tell the user first.
+    1. Which AI: the place guess needs OPENAI_API_KEY (no Gemini stand-in);
+       the availability route names it so the website can tell the user first.
     2. The place guess through OpenAI: what is sent (the cleaned JPEG copy,
        the key only in the Authorization header, store=false, strict JSON
        schema), the answer read and checked like Gemini's, source "OpenAI".
     3. A model that refuses reasoning_effort is asked again without it.
     4. Refusals and filters -> blocked; cut-off answers, errors -> unavailable;
        429 -> busy. OpenAI's error texts (and the key) never come back.
-    5. The phone lookup through OpenAI: text only, no picture.
+    5. The phone lookup never goes to OpenAI, even when its key is set.
 """
 
 import base64
@@ -36,8 +36,6 @@ GEMINI_KEY = "gemini-test-not-real"
 PLACE = {"place_name": "Golden Temple", "city": "Amritsar", "region": "Punjab", "country": "India",
          "country_code": "IN", "latitude": 31.62, "longitude": 74.8765, "confidence": "high",
          "clues": ["golden dome", "holy pool"]}
-DEVICE = {"device_name": "OPPO A5", "launch_date": "2018-07", "latest_software": "ColorOS 6 (Android 8.1)",
-          "confidence": "high"}
 
 
 def reply(content, *, finish="stop", refusal=None) -> dict:
@@ -101,9 +99,9 @@ def test_openai_when_its_key_is_set(monkeypatch):
     assert gemini.provider() == "openai"
 
 
-def test_gemini_when_no_openai_key(monkeypatch):
-    use(monkeypatch, openai_key="")
-    assert gemini.provider() == "gemini"
+def test_no_place_guess_without_openai_key(monkeypatch):
+    use(monkeypatch, openai_key="")                  # a Gemini key alone is not enough
+    assert gemini.provider() is None and guess().status == "disabled"
 
 
 def test_openai_alone_is_enough(monkeypatch):
@@ -225,16 +223,19 @@ def test_route_guess_through_openai(client, fake, jpeg_bytes):
 
 
 # ------------------------------------------------- 5. phone lookup --
-def test_phone_lookup_through_openai(fake):
+def test_phone_lookup_never_uses_openai(monkeypatch):
+    use(monkeypatch)                                 # BOTH keys set
+    seen = []
+    monkeypatch.setattr(phone_lookup, "_transport", httpx.MockTransport(lambda r: seen.append(r) or httpx.Response(503)))
     import asyncio
-    fake.replies = [reply(DEVICE)]
-    info = asyncio.run(phone_lookup.lookup_device("OPPO", "CPH1809"))
-    assert info.status == "found" and info.device_name == "OPPO A5"
-    assert info.source == phone_lookup.OPENAI_SOURCE
-    body = fake.body()
-    assert body["response_format"]["json_schema"]["schema"] == phone_lookup.ANSWER_SCHEMA
-    (text,) = body["messages"][1]["content"]                       # text only, no picture
-    assert "Make: OPPO\nModel: CPH1809" in text["text"]
+    asyncio.run(phone_lookup.lookup_device("OPPO", "CPH1809"))
+    assert seen and all(r.url.host == "generativelanguage.googleapis.com" for r in seen)
+
+
+def test_phone_lookup_off_without_gemini_key(monkeypatch):
+    use(monkeypatch, gemini_key="")                  # OpenAI alone does not run it
+    import asyncio
+    assert asyncio.run(phone_lookup.lookup_device("OPPO", "CPH1809")).status == "disabled"
 
 
 def test_phone_lookup_stays_on_gemini_without_openai_key(monkeypatch):

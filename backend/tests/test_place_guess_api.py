@@ -2,20 +2,20 @@
 test_place_guess_api.py  -  tests for the "Ask AI where this is" endpoints
 (api/routes/place_guess.py).
 
-NO INTERNET: Gemini is a fake (gemini._transport = httpx.MockTransport)
+NO INTERNET: the AI is a fake OpenAI (gemini._transport = httpx.MockTransport)
 that records every request, so the tests can also prove when NOTHING was
-sent to Google.
+sent. Only OpenAI guesses places (owner's decision 2026-12-16).
 
 WHAT IT CHECKS:
     1. /available says whether the button may be shown, and nothing else.
-    2. A photo + OCR text -> the AI's guess; the OCR lines reach Gemini as
+    2. A photo + OCR text -> the AI's guess; the OCR lines reach the AI as
        data, the file name never does.
     3. Not set up -> status "disabled", nothing sent, no limit used up.
     4. Bad uploads (not a picture, no file, OCR text too long) are refused
        BEFORE anything is sent.
     5. Our limits: per visitor, and for the whole site (429 + Retry-After),
        and refused requests are not counted against the site limit.
-    6. Google's own problems (its 429) come back calmly as a status, 200.
+    6. The AI's own problems (its 429) come back calmly as a status, 200.
     7. The key never appears in any answer.
     Run with:   uv run pytest
 """
@@ -29,9 +29,10 @@ from app.api.routes import place_guess
 from app.core.client_ip import client_key
 from app.core.config import Settings
 from app.core.rate_limit import RateLimiter
+from app.services import openai_chat
 from app.services.location import gemini
 
-KEY = "test-key-not-real-0123456789"
+KEY = "sk-test-not-real"
 GUESS = {
     "place_name": "Harmandir Sahib", "city": "Amritsar", "region": "Punjab", "country": "India",
     "country_code": "IN", "latitude": 31.62, "longitude": 74.8765, "confidence": "high",
@@ -39,7 +40,9 @@ GUESS = {
 }
 
 
-class FakeGemini:
+class FakeAI:
+    """A pretend OpenAI chat-completions server."""
+
     def __init__(self, status: int = 200):
         self.status = status
         self.requests: list[httpx.Request] = []
@@ -47,21 +50,27 @@ class FakeGemini:
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         if self.status != 200:
-            return httpx.Response(self.status, json={"error": {"code": self.status}})
-        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": json.dumps(GUESS)}]}}]})
+            return httpx.Response(self.status, json={"error": {"message": f"bad key {KEY}"}})
+        message = {"role": "assistant", "content": json.dumps(GUESS), "refusal": None}
+        return httpx.Response(200, json={"choices": [{"index": 0, "message": message, "finish_reason": "stop"}]})
+
+    def sent_question(self, n: int = 0) -> str:
+        text, _ = json.loads(self.requests[n].content)["messages"][1]["content"]
+        return text["text"]
 
 
 def use_settings(monkeypatch, **change) -> None:
-    settings = Settings(**{"gemini_api_key": KEY, "gemini_model": "gemini-3.5-flash-lite",
+    settings = Settings(**{"openai_api_key": KEY, "openai_model": "gpt-5.6-luna",
                            "place_detection_enabled": True, **change})
-    monkeypatch.setattr(gemini, "get_settings", lambda: settings)
+    for module in (gemini, openai_chat):
+        monkeypatch.setattr(module, "get_settings", lambda: settings)
 
 
 @pytest.fixture
-def fake(monkeypatch) -> FakeGemini:
-    """Gemini set up with a (fake) key, answering through a fake server."""
+def fake(monkeypatch) -> FakeAI:
+    """OpenAI set up with a (fake) key, answering through a fake server."""
     use_settings(monkeypatch)
-    fake = FakeGemini()
+    fake = FakeAI()
     monkeypatch.setattr(gemini, "_transport", httpx.MockTransport(fake.handle))
     return fake
 
@@ -75,10 +84,10 @@ def ask(client, data: bytes, ocr_text: str | None = None, name: str = "my-home-s
 def test_available_when_set_up(client, fake):
     response = client.get("/api/place-guess/available")
     assert response.status_code == 200
-    assert response.json() == {"available": True, "provider": "gemini"}
+    assert response.json() == {"available": True, "provider": "openai"}
 
 
-@pytest.mark.parametrize("change", [{"gemini_api_key": ""}, {"gemini_model": ""}, {"place_detection_enabled": False}])
+@pytest.mark.parametrize("change", [{"openai_api_key": ""}, {"openai_model": ""}, {"place_detection_enabled": False}])
 def test_not_available_when_not_set_up(client, monkeypatch, change):
     use_settings(monkeypatch, **change)
     assert client.get("/api/place-guess/available").json() == {"available": False, "provider": None}
@@ -108,8 +117,8 @@ def test_without_ocr_text(client, fake, jpeg_bytes):
 
 
 def test_not_set_up_sends_nothing_and_uses_no_limit(client, monkeypatch, jpeg_bytes):
-    use_settings(monkeypatch, gemini_api_key="")
-    fake = FakeGemini()
+    use_settings(monkeypatch, openai_api_key="")
+    fake = FakeAI()
     monkeypatch.setattr(gemini, "_transport", httpx.MockTransport(fake.handle))
     monkeypatch.setattr(place_guess, "visitor_limiter", RateLimiter("1/minute", client_key))
     for _ in range(3):
@@ -176,7 +185,7 @@ def test_visitor_refusals_do_not_use_up_the_site_limit(client, fake, monkeypatch
 # ------------------------------------------------ Google's own problems --
 def test_google_busy_is_a_calm_status(client, monkeypatch, jpeg_bytes):
     use_settings(monkeypatch)
-    fake = FakeGemini(status=429)
+    fake = FakeAI(status=429)
     monkeypatch.setattr(gemini, "_transport", httpx.MockTransport(fake.handle))
     response = ask(client, jpeg_bytes)
     assert response.status_code == 200

@@ -343,16 +343,6 @@ def _refuses_thinking(response: httpx.Response) -> bool:
     return response.status_code == 400 and "thinking" in response.text.lower()
 
 
-async def _ask(jpeg: bytes, ocr_lines: list[str], model: str, key: str,
-               client: httpx.AsyncClient) -> httpx.Response:
-    url = f"{GEMINI_URL}/models/{model}:generateContent"
-    headers = {"x-goog-api-key": key, "Content-Type": "application/json"}
-    response = await client.post(url, json=_request_body(jpeg, ocr_lines, thinking=True), headers=headers)
-    if _refuses_thinking(response):
-        response = await client.post(url, json=_request_body(jpeg, ocr_lines, thinking=False), headers=headers)
-    return response
-
-
 def _setup() -> tuple[str, str] | None:
     """(key, model) when place detection may run, else None: switched off,
     no key, no model, or a model name that is not safe in a URL path."""
@@ -367,11 +357,14 @@ def _setup() -> tuple[str, str] | None:
 
 
 def provider() -> Literal["openai", "gemini"] | None:
-    """Which AI the place guess and phone lookup use: OpenAI when its key is
-    set (paid, the owner's choice), else the free Gemini key, else none."""
-    if openai_chat.setup() is not None:
-        return "openai"
-    return "gemini" if _setup() is not None else None
+    """Which AI the place guess uses. Owner's decision 2026-12-16: ONLY
+    OpenAI (it reads the photo, its patterns and signs, and names the place;
+    Wikipedia adds the facts). Without OPENAI_API_KEY the button is hidden:
+    the Gemini key is kept for the phone jobs (device/phone_lookup.py and
+    device/vuln_explain.py) and never sees the photo."""
+    if not get_settings().place_detection_enabled:
+        return None
+    return "openai" if openai_chat.setup() is not None else None
 
 
 def is_available() -> bool:
@@ -392,12 +385,11 @@ async def guess_place(data: bytes, ocr_texts: list[str] | None = None,
                       client: httpx.AsyncClient | None = None) -> PlaceGuess:
     """Gemini's guess of where the photo in `data` was taken. `ocr_texts` are
     the lines our OCR read (untrusted). Never raises. `client` is for tests."""
-    openai = openai_chat.setup()
-    setup = _setup()
-    if openai is None and setup is None:
+    openai = openai_chat.setup() if provider() == "openai" else None
+    if openai is None:                                   # only OpenAI guesses places (see provider())
         return PlaceGuess(status="disabled", reason="AI place detection is not set up on this server.")
-    model = openai.model if openai else setup[1]
-    source = {"source": openai_chat.SOURCE} if openai else {}
+    model = openai.model
+    source = {"source": openai_chat.SOURCE}
 
     try:
         jpeg, width, height = await asyncio.to_thread(_prepare, data)
@@ -407,9 +399,7 @@ async def guess_place(data: bytes, ocr_texts: list[str] | None = None,
     sent = {"sent_width": width, "sent_height": height, "sent_text_lines": len(ocr_lines), **source}
 
     async def call(http: httpx.AsyncClient) -> httpx.Response:
-        if openai:
-            return await _ask_openai(jpeg, ocr_lines, openai, http)
-        return await _ask(jpeg, ocr_lines, model, setup[0], http)
+        return await _ask_openai(jpeg, ocr_lines, openai, http)
 
     try:
         if client is None:
