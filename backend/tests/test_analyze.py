@@ -385,3 +385,35 @@ def test_low_jpeg_quality_lowers_reliability_not_the_verdict(client):
     assert any("JPEG quality 40" in note for note in breakdown["reliability_notes"])
     # Pulls confidence down (all tools ran, sections agree: cube root of 0.5).
     assert breakdown["confidence"] < 0.8
+
+
+# ------------------------------------------------- stego engine 1 (Pixel) --
+def test_pixel_engine_reads_a_hidden_message(client):
+    import io
+
+    import numpy as np
+    from PIL import Image
+
+    rng = np.random.default_rng(5)
+    pixels = rng.integers(40, 200, (120, 160, 3), dtype=np.uint8)
+    message = b"The meeting moved to Friday evening, same place as before."
+    bits = np.unpackbits(np.frombuffer(message, np.uint8))
+    flat = pixels.reshape(-1)
+    flat[: len(bits)] = (flat[: len(bits)] & 0xFE) | bits
+    buffer = io.BytesIO()
+    Image.fromarray(flat.reshape(pixels.shape)).save(buffer, "PNG")
+
+    body = post_file(client, "secret.png", buffer.getvalue()).json()
+    assert body["stego_pixel"]["applicable"] is True
+    assert body["stego_pixel"]["hits"][0]["preview"].startswith("The meeting moved")
+    titles = {f["title"]: f["severity"] for f in body["findings"]}
+    assert titles["A hidden text message is in the lowest pixel bits"] == "medium"
+    steg = {s["id"]: s for s in body["score_breakdown"]["sections"]}["steganography"]
+    assert steg["tools_ran"] == ["stego", "stego-pixel"]
+    assert "A hidden text message is in the lowest pixel bits" in steg["reasons"]
+
+
+def test_pixel_engine_skips_jpeg(client, jpeg_bytes):
+    body = post_file(client, "photo.jpg", jpeg_bytes, "image/jpeg").json()
+    assert body["stego_pixel"]["applicable"] is False
+    assert not [f for f in body["findings"] if f["tool"] == "stego-pixel"]

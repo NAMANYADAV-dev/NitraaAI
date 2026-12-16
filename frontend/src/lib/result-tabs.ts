@@ -180,6 +180,8 @@ export function tabForTool(tool: string): TabId {
   // The phone-date check, app traces and Content Credentials are shown with
   // the metadata.
   if (tool === "device" || tool === "service" || tool === "c2pa") return "metadata";
+  // The Pixel steganography engine is shown on the Hidden bits tab.
+  if (tool === "stego-pixel") return "stego";
   return TABS.find((tab) => tab.tool === tool)?.id ?? "overview";
 }
 

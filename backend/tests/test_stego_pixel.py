@@ -189,8 +189,15 @@ def test_text_rules_reject_repeats_and_noise():
 
 
 def test_ways_tried():
-    assert analyze_stego_pixel(png(photo())).ways_tried == 2 * len(RGB_SETS) * 2 * 2      # 20
+    # bits (1, 2) x channel sets x order (rows, columns) x bit order (msb, lsb)
+    assert analyze_stego_pixel(png(photo())).ways_tried == 2 * len(RGB_SETS) * 2 * 2      # 40
     assert analyze_stego_pixel(png(photo(channels=4))).ways_tried == 2 * 7 * 2 * 2       # 56
+    assert analyze_stego_pixel(png(photo(channels=1))).ways_tried == 2 * 1 * 2 * 2       # 8
+
+
+def test_long_preview_ends_with_an_ellipsis():
+    hit = analyze_stego_pixel(png(hide(photo(), MESSAGE, RGB_SETS["rgb"]))).hits[0]
+    assert len(hit.preview) == 80 and hit.preview.endswith("…")
 
 
 # ------------------------------------------------------------- not applicable --

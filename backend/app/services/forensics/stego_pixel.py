@@ -14,7 +14,7 @@ WHAT IT DOES:
                     by column
         bit order   first bit = the byte's highest bit (MSB) or lowest (LSB)
 
-    That is up to 56 ways. For each way it reads the first READ_BYTES bytes
+    That is 40 ways for a colour picture, 56 with alpha, 8 for grey. For each way it reads the first READ_BYTES bytes
     and keeps the result only when it clearly MEANS something:
         - it starts with a known file signature (ZIP, RAR, 7z, PDF, EXE,
           ELF, Mach-O, Java, HTML: the list in payload_scan.py, plus
@@ -169,7 +169,8 @@ def _meaning(data: bytes) -> tuple[str, int, str, int] | None:
             return kind, offset, "", 0
         text = readable_text(chunk)
         if text:
-            preview = " ".join(text.split())[:PREVIEW_CHARS]
+            flat = " ".join(text.split())
+            preview = flat if len(flat) <= PREVIEW_CHARS else flat[: PREVIEW_CHARS - 1] + "…"
             is_code = any(pattern in text.lower() for pattern in CODE_PATTERNS)
             return ("code" if is_code else "text"), offset, preview, len(text)
     return None

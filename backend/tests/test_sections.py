@@ -80,7 +80,7 @@ def test_every_tool_is_in_exactly_one_section():
     ("strings", "hidden_data"), ("hidden-pixels", "hidden_data"),
     ("stego", "steganography"),
     # planned tools already know their section
-    ("timeline", "file_metadata"), ("cfa", "edits"), ("stego-pixel", "steganography"),
+    ("timeline", "file_metadata"), ("cfa", "edits"), ("stego-pixel", "steganography"),  # built 2026-12-16
     ("stego-frequency", "steganography"), ("virustotal", "lookups"), ("reverse-search", "lookups"),
     # unknown -> other, device facts -> no section
     ("brand-new-tool", OTHER), ("device", None),
@@ -161,7 +161,7 @@ def test_coverage_counts_tools_that_ran():
     assert s["file_metadata"].coverage == pytest.approx(2 / 3, abs=0.001)
     assert s["file_metadata"].tools_ran == ["digest", "metadata"]
     assert s["edits"].coverage == pytest.approx(2 / 8, abs=0.001)
-    assert s["steganography"].coverage == 1
+    assert s["steganography"].coverage == 0.5          # stego ran, stego-pixel did not
     assert s["hidden_data"].coverage == 0
     assert s["edits"].tools_total == 8
 
@@ -172,8 +172,8 @@ def test_a_section_with_no_built_tool_has_no_coverage():
 
 
 def test_planned_tools_do_not_count_in_coverage_yet():
-    s = by_id([], ran=["stego", "stego-pixel"])
-    assert s["steganography"].coverage == 1 and s["steganography"].tools_total == 1
+    s = by_id([], ran=["stego", "stego-pixel", "stego-frequency"])
+    assert s["steganography"].coverage == 1 and s["steganography"].tools_total == 2
 
 
 # -------------------------------------------------------------------- reasons --

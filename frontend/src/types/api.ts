@@ -791,6 +791,35 @@ export interface StegoResult {
   findings: Finding[];
 }
 
+/** One way of reading the lowest bits that gave a file or text (stego_pixel.py). */
+export interface PixelHit {
+  /** "rgb" | "bgr" | "r" | "g" | "b" | "rgba" | "a" | "grey" */
+  channels: string;
+  /** 1 = bit 0 only, 2 = bits 1 and 0 */
+  bits: number;
+  order: "rows" | "columns";
+  /** "msb" = highest bit first */
+  bit_order: "msb" | "lsb";
+  /** A file type ("ZIP archive ..."), "text" or "code" */
+  kind: string;
+  /** 0, or 4 when a 4-byte length came first */
+  offset: number;
+  /** First readable characters (text and code). Untrusted: shown as text only. */
+  preview: string;
+  /** Characters of readable text in a row (0 for files). */
+  length: number;
+}
+
+/** Steganography engine 1, Pixel <-> backend/app/services/forensics/stego_pixel.py. */
+export interface StegoPixelResult {
+  /** false for JPEG, palette and other non-lossless images. */
+  applicable: boolean;
+  reason: string | null;
+  ways_tried: number;
+  hits: PixelHit[];
+  findings: Finding[];
+}
+
 /** Phase 2 hidden-pixels tool <-> backend/app/services/forensics/hidden_pixels.py. */
 export interface HiddenPixelsResult {
   /** false for JPEG and other images without an alpha channel. */
@@ -1038,6 +1067,8 @@ export interface AnalysisResult {
   hidden_pixels: HiddenPixelsResult | null;
   /** Phase 4: data hidden in the lowest bits. */
   stego?: StegoResult | null;
+  /** Steganography engine 1 (Pixel). Optional: older servers lack it. */
+  stego_pixel?: StegoPixelResult | null;
   thumbnail: ThumbnailResult | null;
   noise: NoiseResult | null;
   copy_move: CopyMoveResult | null;

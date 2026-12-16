@@ -64,6 +64,7 @@ from app.services.location.ocr import analyze_ocr
 from app.services.forensics.metadata import analyze_metadata
 from app.services.forensics.noise import analyze_noise
 from app.services.forensics.stego import analyze_stego
+from app.services.forensics.stego_pixel import analyze_stego_pixel
 from app.services.security.c2pa_check import analyze_c2pa
 from app.services.forensics.strings import analyze_strings
 from app.services.forensics.thumbnail import analyze_thumbnail
@@ -183,6 +184,7 @@ RESULT_TOOLS: dict[str, str] = {
     "strings": "strings",
     "hidden_pixels": "hidden-pixels",
     "stego": "stego",
+    "stego_pixel": "stego-pixel",
     "thumbnail": "thumbnail",
     "noise": "noise",
     "copy_move": "copy-move",
@@ -265,6 +267,11 @@ async def _run_forensic_tools(result: AnalysisResult, data: bytes, file_info: Fi
     # and palette images it only draws the bit planes and says why.
     result.stego = await run(analyze_stego, data)
     result.findings.extend(result.stego.findings)
+
+    # Steganography engine 1 (Pixel): try to READ a file or message out of
+    # those lowest bits (zsteg-style, our own NumPy). Same files as stego.
+    result.stego_pixel = await run(analyze_stego_pixel, data)
+    result.findings.extend(result.stego_pixel.findings)
 
     # Phase 3 - thumbnail: the small preview the camera stored in EXIF,
     # compared with the picture. A mismatch shows the photo before an edit.

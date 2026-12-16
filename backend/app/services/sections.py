@@ -16,7 +16,7 @@ WHAT IT DOES:
         edits           ELA, thumbnail, noise, copy-move, JPEG ghosts,
                         histogram, gradient, PCA (+ planned CFA ...)
         hidden_data     Strings (with payload scan + trailer), hidden pixels
-        steganography   stego (+ the six planned stego engines)
+        steganography   stego, stego-pixel (+ the other planned stego engines)
         lookups         planned: VirusTotal, in-app reverse search
     plus "other" for a tool no section knows yet, so its evidence is never
     lost; it appears only when it has findings.
@@ -63,7 +63,7 @@ SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
         "ela", "thumbnail", "noise", "copy-move", "jpeg-ghost", "histogram", "gradient", "pca",
     )),
     "hidden_data": ("Hidden data", ("strings", "hidden-pixels")),
-    "steganography": ("Steganography", ("stego",)),
+    "steganography": ("Steganography", ("stego", "stego-pixel")),
     "lookups": ("Lookups", ()),
 }
 
@@ -77,7 +77,6 @@ PLANNED_TOOLS: dict[str, str] = {
     "splicing": "edits",
     "stego-metadata": "steganography",
     "stego-structure": "steganography",
-    "stego-pixel": "steganography",
     "stego-statistical": "steganography",
     "stego-frequency": "steganography",
     "stego-payload": "steganography",

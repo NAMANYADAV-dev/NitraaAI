@@ -4,7 +4,10 @@
  *
  * WHAT IT DOES:
  *   1. The answer in one box: nothing found, maybe, or data hidden. For a
- *      JPEG / palette / tiny image: why the tests do not apply.
+ *      JPEG / palette / tiny image: why the tests do not apply. When the
+ *      Pixel engine READ a file or message, that (stronger) answer is shown.
+ *   1b. What the Pixel engine read out of the lowest bits (zsteg-style):
+ *      each way that gave a file or text, with its first characters.
  *   2. The bit planes: bit 0 (lowest) and bit 1 of each colour, side by
  *      side, drawn pixel-sharp. Drawn for every image, JPEG too.
  *   3. The two numbers: the RS estimate and the chi-square "written from
@@ -14,7 +17,8 @@
  *   5. How to read it, honestly (small messages and smarter tools slip by).
  */
 
-import type { AnalysisResult, ChannelStego } from "@/types/api";
+import { SEVERITY } from "@/lib/severity";
+import type { AnalysisResult, ChannelStego, Finding, PixelHit } from "@/types/api";
 
 import { HowToRead, NotApplicable, Stat, ToolPanel } from "./PanelParts";
 
@@ -22,6 +26,27 @@ const INTRO =
   "Every colour value is a number from 0 to 255, stored as 8 bits. Changing the lowest bit changes the colour by 1, which no eye can see, so steganography tools hide text or files there. This check looks at those bits.";
 
 const NAMES: Record<ChannelStego["channel"], string> = { red: "Red", green: "Green", blue: "Blue", grey: "Grey" };
+
+const COLOUR: Record<string, string> = { r: "red", g: "green", b: "blue", a: "alpha", grey: "grey" };
+
+/** "bit 0 of red, green and blue · rows · highest bit first". */
+function howRead(hit: PixelHit): string {
+  const colours = hit.channels === "grey" ? ["grey"] : [...hit.channels].map((ch) => COLOUR[ch] ?? ch);
+  const listed = colours.length === 1 ? colours[0] : `${colours.slice(0, -1).join(", ")} and ${colours.at(-1)}`;
+  return [
+    `${hit.bits === 1 ? "bit 0" : "bits 1 and 0"} of ${listed}`,
+    hit.order === "rows" ? "row by row" : "column by column",
+    hit.bit_order === "msb" ? "highest bit first" : "lowest bit first",
+    ...(hit.offset ? ["after a 4-byte length"] : []),
+  ].join(" · ");
+}
+
+/** The more serious of two findings (the Pixel engine's wins a tie). */
+function stronger(a: Finding | undefined, b: Finding | undefined): Finding | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  return SEVERITY[b.severity].rank >= SEVERITY[a.severity].rank ? b : a;
+}
 
 function pct(share: number): string {
   return `${Math.round(share * 100)}%`;
@@ -74,7 +99,10 @@ export default function StegoPanel({ result }: { result: AnalysisResult }) {
     );
   }
 
-  const finding = stego.findings[0];
+  const pixel = result.stego_pixel ?? null;
+  // A file or message READ out of the bits beats a measurement.
+  const pixelFinding = pixel?.findings.find((f) => f.severity !== "info");
+  const finding = stronger(stego.findings[0], pixelFinding);
   const answer = !stego.applicable
     ? { tone: "border-line bg-paper", colour: "text-ink", title: "Tests do not apply to this file", text: stego.reason }
     : finding?.severity === "high"
@@ -93,6 +121,44 @@ export default function StegoPanel({ result }: { result: AnalysisResult }) {
         <p className={`font-display text-lg font-bold ${answer.colour}`}>{answer.title}</p>
         <p className="mt-1 text-sm leading-relaxed text-ink">{answer.text}</p>
       </div>
+
+      {/* ---- 1b. Read out of the lowest bits (Pixel engine) ---- */}
+      {pixel?.applicable && (
+        <section aria-label="Read out of the lowest bits" className="mt-6">
+          <h3 className="font-display text-base font-bold">Read out of the lowest bits</h3>
+          {pixel.hits.length === 0 ? (
+            <p className="mt-1 text-sm text-muted">
+              Tried {pixel.ways_tried} ways of reading them (each colour order, 1 or 2 bits, rows or columns, highest
+              or lowest bit first), as the zsteg tool does. None gave a file or readable text.
+            </p>
+          ) : (
+            <>
+              <p className="mt-1 text-sm text-muted">
+                Tried {pixel.ways_tried} ways; these gave something. When several give text, the longest is the real
+                message: reading with the wrong number of bits can give half-letters too.
+              </p>
+              <ul className="mt-2 divide-y divide-line rounded-md border border-line">
+                {[...pixel.hits]
+                  .sort((a, b) => b.length - a.length)
+                  .map((hit, i) => (
+                    <li key={i} className="px-4 py-2.5 text-sm">
+                      <p className="font-semibold text-ink">
+                        {hit.kind === "text" ? "Text" : hit.kind === "code" ? "Program code" : hit.kind}
+                      </p>
+                      <p className="text-xs text-muted">{howRead(hit)}</p>
+                      {/* Untrusted text from the file: React shows it as plain text, never as HTML. */}
+                      {hit.preview && (
+                        <p className="mt-1 rounded-sm [overflow-wrap:anywhere] bg-paper px-2 py-1 font-mono text-xs text-ink">
+                          {hit.preview}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+              </ul>
+            </>
+          )}
+        </section>
+      )}
 
       {/* ---- 2. The bit planes ---- */}
       <h3 className="mt-6 font-display text-base font-bold">Bit planes</h3>
