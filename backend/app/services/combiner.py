@@ -42,7 +42,10 @@ CONFIDENCE:
     The geometric mean of coverage, reliability and agreement, so one weak
     number pulls it down and cannot be hidden by two strong ones. When
     coverage is unknown (the caller did not pass `ran`), it is left out.
-        >= 0.75 High,   >= 0.5 Medium,   below Low.
+        >= 0.85 High,   >= 0.5 Medium,   below Low.
+    0.85 (not 0.75): with every tool run and the sections agreeing, High
+    needs reliability of at least 0.85^3 = 0.61. So JPEG quality 59 or
+    lower, or a "Shared through ..." copy (0.6), shows Medium, not High.
 
 SAME-REGION BOOST (hook only):
     When two edit tools point at the SAME spot of the picture, that should
@@ -75,7 +78,7 @@ FLAG = 25                # a section "flags" from this score (Suspicious band)
 LONE_FLAG_AGREEMENT = 0.6
 
 # ---------------------------------------------------------- confidence --
-HIGH = 0.75
+HIGH = 0.85
 MEDIUM = 0.5
 
 

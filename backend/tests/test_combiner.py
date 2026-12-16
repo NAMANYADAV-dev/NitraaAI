@@ -159,7 +159,8 @@ def test_one_weak_number_pulls_confidence_down():
 
 
 def test_levels():
-    assert combiner.confidence(0.8)[1] is Confidence.HIGH
+    assert combiner.confidence(0.9)[1] is Confidence.HIGH
+    assert combiner.confidence(0.8)[1] is Confidence.MEDIUM   # below the 0.85 line
     assert combiner.confidence(0.6)[1] is Confidence.MEDIUM
     assert combiner.confidence(0.4)[1] is Confidence.LOW
     assert combiner.confidence(0.0)[1] is Confidence.LOW
@@ -173,3 +174,10 @@ def test_unknown_coverage_is_left_out():
 def test_region_boost_adds_nothing_yet():
     sections = combine([f("ela", HIGH), f("copy-move", HIGH)]).sections
     assert combiner.region_boost(sections) == 0.0
+
+
+def test_high_needs_reliability_of_about_0_61():
+    # Every tool ran, sections agree: confidence = cube root of reliability.
+    assert combine([quality(60)], ran=BUILT_TOOLS).confidence_level is Confidence.HIGH    # 0.625 -> 0.855
+    assert combine([quality(59)], ran=BUILT_TOOLS).confidence_level is Confidence.MEDIUM  # 0.6125 -> 0.849
+    assert combine([SHARED], ran=BUILT_TOOLS).confidence_level is Confidence.MEDIUM       # 0.6 -> 0.843
