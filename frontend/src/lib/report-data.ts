@@ -8,7 +8,10 @@
  *   and the JSON always say the same thing:
  *
  *     file      name, size, type, dimensions and all hashes
- *     verdict   word, risk score, what it means, what decided it
+ *     verdict   word, risk score, what it means, what decided it, and the
+ *               confidence (how far to trust it; never changes the verdict)
+ *     sections  the score by section (File & metadata, Edit detection ...),
+ *               each 0-100, with how many checks ran and its reasons
  *     findings  every finding, numbered like the tags on the image
  *     facts     camera, date taken, location, phone security, hidden data,
  *               chat-app traces
@@ -33,7 +36,8 @@ import { getMarker, getOtherCopy, type Marker } from "@/lib/markers";
 import { TABS, tabForTool } from "@/lib/result-tabs";
 import { SEVERITY } from "@/lib/severity";
 import { VERDICT } from "@/lib/verdict";
-import type { AnalysisResult, Finding, Severity } from "@/types/api";
+import { CONFIDENCE } from "@/lib/confidence";
+import type { AnalysisResult, ConfidenceLevel, Finding, Severity } from "@/types/api";
 
 /** Names this report layout, so a program reading the JSON knows what to expect. */
 export const REPORT_FORMAT = "netraai-report/1";
@@ -54,6 +58,33 @@ export interface ReportFinding {
   marker: Marker | null;
   other_copy: Marker | null;
   evidence: Record<string, unknown> | null;
+}
+
+/** One Σ section of the score engine, for the report. */
+export interface ReportSection {
+  id: string;
+  name: string;
+  /** 0-100: how worried this section alone is. */
+  score: number;
+  /** Checks of this section that ran; null = unknown or none built yet. */
+  checks_ran: number | null;
+  checks_total: number;
+  reasons: string[];
+}
+
+export interface ReportConfidence {
+  level: ConfidenceLevel;
+  label: string;
+  /** 0-1 */
+  value: number;
+  meaning: string;
+  /** 0-1 share of checks that ran; null = unknown. */
+  checks_ran: number | null;
+  /** 0-1: how much this file lets the checks see. */
+  reliability: number;
+  reliability_notes: string[];
+  /** 0-1: do the sections point the same way? */
+  agreement: number;
 }
 
 export interface ReportFact {
@@ -82,7 +113,11 @@ export interface ReportData {
     risk_score: number;
     meaning: string;
     decided_by: string[];
+    /** null when the server did not send a score breakdown (older servers). */
+    confidence: ReportConfidence | null;
   };
+  /** Score by section; empty when the server did not send one. */
+  sections: ReportSection[];
   findings: ReportFinding[];
   /** Camera, date, location, phone security, hidden data, chat apps. */
   facts: ReportFact[];
@@ -159,6 +194,36 @@ export function buildReport(result: AnalysisResult, options: ReportOptions): Rep
       },
     ];
   });
+
+  // ---- Score by section and confidence (score engine) ----------------------------
+  // With location left out, the Location section keeps its score but not its
+  // reasons: GPS finding titles can hold a position.
+  const breakdown = result.score_breakdown ?? null;
+  const sections: ReportSection[] = (breakdown?.sections ?? []).map((section) => ({
+    id: section.id,
+    name: section.name,
+    score: section.score,
+    checks_ran: section.coverage === null || section.tools_total === 0 ? null : section.tools_ran.length,
+    checks_total: section.tools_total,
+    reasons:
+      !includeLocation && section.id === "location"
+        ? section.reasons.length
+          ? ["Left out with the location"]
+          : []
+        : section.reasons.map((reason) => (includeLocation ? reason : hidePosition(reason))),
+  }));
+  const confidence: ReportConfidence | null = breakdown
+    ? {
+        level: breakdown.confidence_level,
+        label: `${CONFIDENCE[breakdown.confidence_level].label} confidence`,
+        value: breakdown.confidence,
+        meaning: CONFIDENCE[breakdown.confidence_level].meaning,
+        checks_ran: breakdown.coverage,
+        reliability: breakdown.reliability,
+        reliability_notes: breakdown.reliability_notes,
+        agreement: breakdown.agreement,
+      }
+    : null;
 
   // ---- Location -----------------------------------------------------------------
   const gps = result.gps;
@@ -260,7 +325,9 @@ export function buildReport(result: AnalysisResult, options: ReportOptions): Rep
       risk_score: result.risk_score,
       meaning: result.verdict_summary ?? verdict.meaning,
       decided_by: result.verdict_reasons ?? [],
+      confidence,
     },
+    sections,
     findings,
     facts,
     device_security: deviceSecurity,
@@ -268,6 +335,7 @@ export function buildReport(result: AnalysisResult, options: ReportOptions): Rep
     not_applicable: notApplicable,
     limits: [
       "This report describes what the checks found. It is not proof that the image is real or fake.",
+      "Confidence says how far to trust the result (checks that ran, how much the file shows, agreement). It never changes the verdict or the score.",
       "Facts about the phone come from public lists (endoflife.date, NVD, CISA) and never change the risk score.",
       "AI answers (place guess, phone lookup) are not part of this report.",
       "The image was analysed in memory and was not saved by NetraAI.",

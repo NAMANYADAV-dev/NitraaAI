@@ -17,30 +17,12 @@
  *
  * Colour is never the only signal: every bar has its number next to it.
  * `ConfidenceBadge` is also used in the results header, next to the verdict.
+ * The confidence words live in lib/confidence.ts (the PDF uses them too).
  */
 
+import { CONFIDENCE } from "@/lib/confidence";
 import type { ConfidenceLevel, ScoreBreakdown as Breakdown, SectionScore } from "@/types/api";
 
-export const CONFIDENCE: Record<ConfidenceLevel, { label: string; text: string; dots: number; meaning: string }> = {
-  high: {
-    label: "High",
-    text: "text-ok",
-    dots: 3,
-    meaning: "Most checks could run and this file shows them enough to trust the result.",
-  },
-  medium: {
-    label: "Medium",
-    text: "text-warn",
-    dots: 2,
-    meaning: "Treat the result with some care: something below limits what the checks can see.",
-  },
-  low: {
-    label: "Low",
-    text: "text-bad",
-    dots: 1,
-    meaning: "The checks could see little of this file. A clean result here proves very little.",
-  },
-};
 
 /** Bar colour by section score, using the same lines as the verdict bands. */
 function barColour(score: number): string {
@@ -69,7 +51,7 @@ export function ConfidenceBadge({ level }: { level: ConfidenceLevel }) {
 function SectionRow({ section }: { section: SectionScore }) {
   const planned = section.tools_total === 0;
   const ran =
-    section.coverage === null || planned ? null : `${section.tools_ran.length} of ${section.tools_total} checks ran`;
+    section.coverage === null || planned ? null : `${section.tools_ran.length} of ${section.tools_total} check${section.tools_total === 1 ? "" : "s"} ran`;
 
   return (
     <li className="grid grid-cols-[9.5rem_1fr_2.5rem] items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
