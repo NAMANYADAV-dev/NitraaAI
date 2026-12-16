@@ -6,6 +6,8 @@
  *   1. The answer in one box: nothing found, maybe, or data hidden. For a
  *      JPEG / palette / tiny image: why the tests do not apply. When the
  *      Pixel engine READ a file or message, that (stronger) answer is shown.
+ *   1a. For a JPEG: the Frequency engine's test of the stored numbers
+ *      (JSteg chi-square share; the F5 estimate is shown only).
  *   1b. What the Pixel engine read out of the lowest bits (zsteg-style):
  *      each way that gave a file or text, with its first characters.
  *   2. The bit planes: bit 0 (lowest) and bit 1 of each colour, side by
@@ -103,8 +105,11 @@ export default function StegoPanel({ result }: { result: AnalysisResult }) {
   const pixel = result.stego_pixel ?? null;
   // A file or message READ out of the bits beats a measurement.
   const pixelFinding = pixel?.findings.find((f) => f.severity !== "info");
-  const finding = stronger(stego.findings[0], pixelFinding);
-  const answer = !stego.applicable
+  const frequency = result.stego_frequency?.applicable ? result.stego_frequency : null;
+  const finding = frequency
+    ? frequency.findings[0]                 // a JPEG: its stored numbers are what can be tested
+    : stronger(stego.findings[0], pixelFinding);
+  const answer = !stego.applicable && !frequency
     ? { tone: "border-line bg-paper", colour: "text-ink", title: "Tests do not apply to this file", text: stego.reason }
     : finding?.severity === "high"
       ? { tone: "border-bad/40 bg-bad/5", colour: "text-bad", title: finding.title, text: finding.detail }
@@ -122,6 +127,30 @@ export default function StegoPanel({ result }: { result: AnalysisResult }) {
         <p className={`font-display text-lg font-bold ${answer.colour}`}>{answer.title}</p>
         <p className="mt-1 text-sm leading-relaxed text-ink">{answer.text}</p>
       </div>
+
+      {/* ---- 1a. A JPEG's stored numbers (Frequency engine) ---- */}
+      {frequency && (
+        <section aria-label="The JPEG's stored numbers" className="mt-6">
+          <h3 className="font-display text-base font-bold">The JPEG&apos;s stored numbers</h3>
+          <p className="mt-1 text-sm text-muted">
+            A JPEG keeps 64 numbers for every 8×8 block (DCT coefficients). JPEG hiding tools write there, so these
+            tests read those numbers back. The lowest pixel bits below cannot hold data in a JPEG.
+          </p>
+          <dl className="mt-3 grid grid-cols-3 gap-x-6">
+            <Stat label="Evened-out from the start" value={pct(frequency.jsteg_share)} />
+            <Stat
+              label="F5 estimate (shown only)"
+              value={frequency.f5_estimate === null ? "n/a" : frequency.f5_estimate.toFixed(2)}
+            />
+            <Stat label="Blocks tested" value={frequency.blocks_tested.toLocaleString()} />
+          </dl>
+          <p className="mt-2 text-xs text-muted">
+            JSteg writes message bits into the lowest bit of these numbers from the first block on, which evens out
+            pairs of values (2 and 3, 4 and 5 …); no clean JPEG we measured showed that. The F5 estimate overlaps clean
+            photos, so it never changes the score.
+          </p>
+        </section>
+      )}
 
       {/* ---- 1b. Read out of the lowest bits (Pixel engine) ---- */}
       {pixel?.applicable && (
@@ -251,7 +280,7 @@ export default function StegoPanel({ result }: { result: AnalysisResult }) {
         <p className="mt-2">
           A very small message (a few per cent of the pixels), or one hidden with a smarter tool that changes values by
           ±1 instead of replacing the bit, can go unseen. JPEG files cannot keep data in these bits at all: JPEG hiding
-          tools write into the compressed numbers, which this check does not read.
+          tools write into the compressed numbers, which the JPEG section above tests.
         </p>
       </HowToRead>
     </ToolPanel>

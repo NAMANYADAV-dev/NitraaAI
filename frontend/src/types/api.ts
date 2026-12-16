@@ -879,6 +879,23 @@ export interface StegoStructureResult {
   findings: Finding[];
 }
 
+/** Steganography engine 4, Frequency <-> backend/app/services/forensics/stego_frequency.py (JPEG only). */
+export interface StegoFrequencyResult {
+  applicable: boolean;
+  /** Why not, for a JPEG that could not be tested (null for other formats). */
+  reason: string | null;
+  blocks_tested: number;
+  /** Mean distance of the read-back numbers to whole numbers. */
+  residual: number | null;
+  /** Largest part from the start with equalised pairs (JSteg), 0-1. */
+  jsteg_share: number;
+  /** Chi-square p of each growing part (5 % ... 100 %). */
+  jsteg_curve: number[];
+  /** F5 calibration estimate: shown only, never scored. */
+  f5_estimate: number | null;
+  findings: Finding[];
+}
+
 /** Phase 2 hidden-pixels tool <-> backend/app/services/forensics/hidden_pixels.py. */
 export interface HiddenPixelsResult {
   /** false for JPEG and other images without an alpha channel. */
@@ -1132,6 +1149,8 @@ export interface AnalysisResult {
   stego_stats?: StegoStatsResult | null;
   /** Steganography engine 3 (Structure). Optional: older servers lack it. */
   stego_structure?: StegoStructureResult | null;
+  /** Steganography engine 4 (Frequency). Optional: older servers lack it. */
+  stego_frequency?: StegoFrequencyResult | null;
   thumbnail: ThumbnailResult | null;
   noise: NoiseResult | null;
   copy_move: CopyMoveResult | null;

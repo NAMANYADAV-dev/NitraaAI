@@ -67,6 +67,7 @@ from app.services.forensics.stego import analyze_stego
 from app.services.forensics.stego_pixel import analyze_stego_pixel
 from app.services.forensics.stego_stats import analyze_stego_stats
 from app.services.forensics.stego_structure import analyze_stego_structure
+from app.services.forensics.stego_frequency import analyze_stego_frequency
 from app.services.security.c2pa_check import analyze_c2pa
 from app.services.forensics.strings import analyze_strings
 from app.services.forensics.thumbnail import analyze_thumbnail
@@ -189,6 +190,7 @@ RESULT_TOOLS: dict[str, str] = {
     "stego_pixel": "stego-pixel",
     "stego_stats": "stego-statistical",
     "stego_structure": "stego-structure",
+    "stego_frequency": "stego-frequency",
     "thumbnail": "thumbnail",
     "noise": "noise",
     "copy_move": "copy-move",
@@ -286,6 +288,11 @@ async def _run_forensic_tools(result: AnalysisResult, data: bytes, file_info: Fi
     # segments, check checksums and gaps, carve hidden files (binwalk-style).
     result.stego_structure = await run(analyze_stego_structure, data)
     result.findings.extend(result.stego_structure.findings)
+
+    # Steganography engine 4 (Frequency): JPEG only. Data in the stored DCT
+    # numbers (JSteg chi-square; the F5 estimate is shown only).
+    result.stego_frequency = await run(analyze_stego_frequency, data)
+    result.findings.extend(result.stego_frequency.findings)
 
     # Phase 3 - thumbnail: the small preview the camera stored in EXIF,
     # compared with the picture. A mismatch shows the photo before an edit.

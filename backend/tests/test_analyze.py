@@ -409,7 +409,8 @@ def test_pixel_engine_reads_a_hidden_message(client):
     titles = {f["title"]: f["severity"] for f in body["findings"]}
     assert titles["A hidden text message is in the lowest pixel bits"] == "medium"
     steg = {s["id"]: s for s in body["score_breakdown"]["sections"]}["steganography"]
-    assert steg["tools_ran"] == ["stego", "stego-pixel", "stego-statistical", "stego-structure"]
+    assert steg["tools_ran"] == ["stego", "stego-pixel", "stego-statistical", "stego-structure", "stego-frequency"]
+    assert body["stego_frequency"]["applicable"] is False      # a PNG: JPEG numbers only
     assert body["stego_structure"]["file_type"] == "PNG"
     # The Statistical engine is a second opinion: INFO only.
     assert body["stego_stats"]["applicable"] is True
@@ -437,3 +438,19 @@ def test_structure_engine_finds_a_zip_appended_to_a_jpeg(client, jpeg_bytes):
     titles = {f["title"]: (f["tool"], f["severity"]) for f in body["findings"]}
     assert titles["A ZIP archive (or Office / JAR file) is hidden after the end of the image"] == ("stego-structure", "high")
     assert body["verdict"] == "malicious"
+
+
+# --------------------------------------------- stego engine 4 (Frequency) --
+def test_frequency_engine_runs_on_a_jpeg(client):
+    import io
+
+    import numpy as np
+    from PIL import Image
+
+    noisy = np.random.default_rng(3).normal(128, 20, (240, 320, 3)).clip(0, 255).astype(np.uint8)
+    buffer = io.BytesIO()
+    Image.fromarray(noisy).save(buffer, "JPEG", quality=85)
+    body = post_file(client, "photo.jpg", buffer.getvalue(), "image/jpeg").json()
+    freq = body["stego_frequency"]
+    assert freq["applicable"] is True and freq["jsteg_share"] == 0.0
+    assert [f["severity"] for f in body["findings"] if f["tool"] == "stego-frequency"] == ["info"]

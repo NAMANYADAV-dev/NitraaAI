@@ -25,7 +25,7 @@ WHAT IT DOES:
 WHEN IT CANNOT TELL:
     - JPEG: saving as JPEG throws the lowest bits away, so nothing hidden
       in them survives. JPEG hiding tools (JSteg, F5, OutGuess) write into
-      the compressed numbers instead, which this check does not read. For
+      the compressed numbers instead (stego_frequency.py tests those). For
       a JPEG the bit planes are still drawn, but no test is run.
     - Palette images (GIF, 8-bit PNG) store colour NUMBERS, not colours:
       lowest-bit tests on them mean nothing. Shown, not tested.
@@ -293,7 +293,7 @@ def analyze_stego(data: bytes) -> StegoResult:
     # When the tests cannot mean anything, say why and stop.
     if fmt == "JPEG" or fmt == "MPO":
         result.reason = ("JPEG saving throws the lowest bits away, so nothing hidden in them survives. JPEG hiding "
-                         "tools write into the compressed numbers instead, which this check does not read.")
+                         "tools write into the compressed numbers instead: the Frequency engine tests those.")
     elif mode in ("P", "PA", "1", "I;16", "I"):
         result.reason = ("This image stores colour numbers from a palette (or not 8-bit values), so lowest-bit "
                          "tests on it mean nothing.")

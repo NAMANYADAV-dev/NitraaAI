@@ -168,9 +168,12 @@ export const TABS: TabInfo[] = [
     id: "stego",
     label: "Hidden bits",
     tool: "stego",
-    // The bit planes are drawn for every image, but the tests only run on
-    // lossless 8-bit files.
-    notApplicable: (r) => (r.stego?.applicable ? null : r.stego?.reason || "The image could not be read for this check."),
+    // The bit planes are drawn for every image. The bit tests run on lossless
+    // 8-bit files; for a JPEG the Frequency engine tests its stored numbers.
+    notApplicable: (r) =>
+      r.stego?.applicable || r.stego_frequency?.applicable
+        ? null
+        : r.stego?.reason || "The image could not be read for this check.",
   },
   { id: "hashes", label: "Hashes", tool: "digest" },
 ];
@@ -181,7 +184,7 @@ export function tabForTool(tool: string): TabId {
   // the metadata.
   if (tool === "device" || tool === "service" || tool === "c2pa") return "metadata";
   // The steganography engines are shown on the Hidden bits tab.
-  if (tool === "stego-pixel" || tool === "stego-statistical") return "stego";
+  if (tool === "stego-pixel" || tool === "stego-statistical" || tool === "stego-frequency") return "stego";
   // The Structure engine (blocks, carved files) sits with Files & scripts.
   if (tool === "stego-structure") return "strings";
   return TABS.find((tab) => tab.tool === tool)?.id ?? "overview";
