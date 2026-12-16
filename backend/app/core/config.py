@@ -115,9 +115,11 @@ class Settings(BaseSettings):
     # free Hugging Face server). More uploads wait for a free slot.
     max_concurrent_analyses: int = 2
     # How long an upload may wait for a free slot before "503 busy".
-    analysis_queue_wait_s: float = 20.0
+    analysis_queue_wait_s: float = 10.0
     # Longest one analysis may take; checked before each tool starts.
-    analysis_time_limit_s: float = 90.0
+    # Wait + limit stay under the website's 60 s (lib/api-client.ts
+    # ANALYSIS_WAIT_MS), so the server's own "took too long" arrives first.
+    analysis_time_limit_s: float = 45.0
 
     # ---- Address lookup (Phase 5, location/nominatim.py) -----------------
     # Turns a photo's GPS position into an address with OpenStreetMap
