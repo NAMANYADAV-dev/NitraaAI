@@ -65,6 +65,7 @@ from app.services.forensics.metadata import analyze_metadata
 from app.services.forensics.noise import analyze_noise
 from app.services.forensics.stego import analyze_stego
 from app.services.forensics.stego_pixel import analyze_stego_pixel
+from app.services.forensics.stego_stats import analyze_stego_stats
 from app.services.security.c2pa_check import analyze_c2pa
 from app.services.forensics.strings import analyze_strings
 from app.services.forensics.thumbnail import analyze_thumbnail
@@ -185,6 +186,7 @@ RESULT_TOOLS: dict[str, str] = {
     "hidden_pixels": "hidden-pixels",
     "stego": "stego",
     "stego_pixel": "stego-pixel",
+    "stego_stats": "stego-statistical",
     "thumbnail": "thumbnail",
     "noise": "noise",
     "copy_move": "copy-move",
@@ -272,6 +274,11 @@ async def _run_forensic_tools(result: AnalysisResult, data: bytes, file_info: Fi
     # those lowest bits (zsteg-style, our own NumPy). Same files as stego.
     result.stego_pixel = await run(analyze_stego_pixel, data)
     result.findings.extend(result.stego_pixel.findings)
+
+    # Steganography engine 2 (Statistical): SPA, the RS + SPA mix and a ±1
+    # test on the same rows stego used. INFO only (a second opinion).
+    result.stego_stats = await run(analyze_stego_stats, data, result.stego)
+    result.findings.extend(result.stego_stats.findings)
 
     # Phase 3 - thumbnail: the small preview the camera stored in EXIF,
     # compared with the picture. A mismatch shows the photo before an edit.

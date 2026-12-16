@@ -11,7 +11,8 @@
  *   2. The bit planes: bit 0 (lowest) and bit 1 of each colour, side by
  *      side, drawn pixel-sharp. Drawn for every image, JPEG too.
  *   3. The two numbers: the RS estimate and the chi-square "written from
- *      the top" share, per colour.
+ *      the top" share, per colour. Then the Statistical engine's second
+ *      opinion (SPA, RS + SPA mix, ±1 test), shown only, never scored.
  *   4. The chi-square slices from top to bottom as a small bar chart (with
  *      every value also readable as text).
  *   5. How to read it, honestly (small messages and smarter tools slip by).
@@ -199,6 +200,26 @@ export default function StegoPanel({ result }: { result: AnalysisResult }) {
               <Stat key={c.channel} label={`${NAMES[c.channel]} RS`} value={pct(c.rs_estimate)} />
             ))}
           </dl>
+          {/* ---- 3b. Second opinion (Statistical engine; shown, not scored) ---- */}
+          {result.stego_stats?.applicable && (
+            <>
+              <h3 className="mt-6 font-display text-base font-bold">Second opinion</h3>
+              <p className="mt-1 text-sm text-muted">
+                Sample Pairs Analysis measures the same thing as RS in another way; the mix is their average. The ±1
+                ratio looks for tools that change values by one instead of replacing the last bit (lower = smoother
+                histogram). These numbers do not change the score yet: noisy photos with clipped black or white
+                areas can raise them too, so they are checked against real labelled photos first.
+              </p>
+              <dl className="mt-3 grid grid-cols-4 gap-x-6">
+                <Stat label="SPA estimate" value={pct(result.stego_stats.spa_estimate)} />
+                <Stat label="RS + SPA mix" value={pct(result.stego_stats.mixed_estimate)} />
+                <Stat
+                  label="±1 ratio"
+                  value={result.stego_stats.matching_ratio === null ? "n/a" : result.stego_stats.matching_ratio.toFixed(2)}
+                />
+              </dl>
+            </>
+          )}
           {stego.sampled_rows_every > 1 && (
             <p className="mt-2 text-xs text-muted">
               A big image: every {stego.sampled_rows_every}th row of pixels was tested.

@@ -820,6 +820,29 @@ export interface StegoPixelResult {
   findings: Finding[];
 }
 
+/** One colour of the Statistical engine (stego_stats.py). */
+export interface ChannelStats {
+  channel: "red" | "green" | "blue" | "grey";
+  /** Sample Pairs Analysis: share of pixels with hidden bits (0-1). */
+  spa_estimate: number;
+  rs_estimate: number;
+  /** Average of RS and SPA. */
+  mixed_estimate: number;
+  /** ±1 test (calibrated HCF-COM); null = too few values to measure. */
+  matching_ratio: number | null;
+}
+
+/** Steganography engine 2, Statistical <-> backend/app/services/forensics/stego_stats.py.
+ *  A second opinion: its findings are INFO and never change the score yet. */
+export interface StegoStatsResult {
+  applicable: boolean;
+  channels: ChannelStats[];
+  spa_estimate: number;
+  mixed_estimate: number;
+  matching_ratio: number | null;
+  findings: Finding[];
+}
+
 /** Phase 2 hidden-pixels tool <-> backend/app/services/forensics/hidden_pixels.py. */
 export interface HiddenPixelsResult {
   /** false for JPEG and other images without an alpha channel. */
@@ -1069,6 +1092,8 @@ export interface AnalysisResult {
   stego?: StegoResult | null;
   /** Steganography engine 1 (Pixel). Optional: older servers lack it. */
   stego_pixel?: StegoPixelResult | null;
+  /** Steganography engine 2 (Statistical). Optional: older servers lack it. */
+  stego_stats?: StegoStatsResult | null;
   thumbnail: ThumbnailResult | null;
   noise: NoiseResult | null;
   copy_move: CopyMoveResult | null;

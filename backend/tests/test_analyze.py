@@ -409,7 +409,10 @@ def test_pixel_engine_reads_a_hidden_message(client):
     titles = {f["title"]: f["severity"] for f in body["findings"]}
     assert titles["A hidden text message is in the lowest pixel bits"] == "medium"
     steg = {s["id"]: s for s in body["score_breakdown"]["sections"]}["steganography"]
-    assert steg["tools_ran"] == ["stego", "stego-pixel"]
+    assert steg["tools_ran"] == ["stego", "stego-pixel", "stego-statistical"]
+    # The Statistical engine is a second opinion: INFO only.
+    assert body["stego_stats"]["applicable"] is True
+    assert {f["severity"] for f in body["findings"] if f["tool"] == "stego-statistical"} == {"info"}
     assert "A hidden text message is in the lowest pixel bits" in steg["reasons"]
 
 

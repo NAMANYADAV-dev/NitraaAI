@@ -48,6 +48,7 @@ from app.services.forensics.metadata import MetadataResult
 from app.services.forensics.noise import NoiseResult
 from app.services.forensics.stego import StegoResult
 from app.services.forensics.stego_pixel import StegoPixelResult
+from app.services.forensics.stego_stats import StegoStatsResult
 from app.services.security.c2pa_check import C2paResult
 from app.services.forensics.strings import StringsResult
 from app.services.forensics.thumbnail import ThumbnailResult
@@ -127,6 +128,9 @@ class AnalysisResult(BaseModel):
     # Steganography engine 1 (Pixel): a file or message READ out of the
     # lowest bits, zsteg-style (stego above only measures them).
     stego_pixel: StegoPixelResult | None = None
+    # Steganography engine 2 (Statistical): SPA, the RS + SPA mix and a ±1
+    # test, as a second opinion. Shown only: it never changes the score yet.
+    stego_stats: StegoStatsResult | None = None
 
     # Phase 3: does the small preview stored in EXIF match the picture?
     thumbnail: ThumbnailResult | None = None
