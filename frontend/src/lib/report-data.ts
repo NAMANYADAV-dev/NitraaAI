@@ -131,6 +131,8 @@ export interface ReportData {
     known_bugs: number | null;
     bugs_by_severity: Record<string, number> | null;
     used_in_attacks: number | null;
+    /** Google Gemini's plain-words summary and advice (old phones only). AI, not a fact. */
+    ai_explanation: { summary: string | null; advice: string | null; source: string } | null;
   };
   location: {
     latitude: number;
@@ -237,6 +239,7 @@ export function buildReport(result: AnalysisResult, options: ReportOptions): Rep
   // ---- Phone security (facts from endoflife.date and NVD) --------------------
   const support = result.device_support ?? null;
   const cves = result.device_cves ?? null;
+  const vulns = result.device_vulns ?? null;
   const cvesFound = cves?.status === "found" || cves?.status === "none";
   const deviceSecurity: ReportData["device_security"] = {
     support_status: support?.status ?? null,
@@ -247,6 +250,10 @@ export function buildReport(result: AnalysisResult, options: ReportOptions): Rep
     known_bugs: cvesFound ? cves.total : null,
     bugs_by_severity: cvesFound ? (cves.by_severity as Record<string, number>) : null,
     used_in_attacks: cvesFound ? cves.exploited_count : null,
+    ai_explanation:
+      vulns?.status === "found"
+        ? { summary: clean(vulns.summary), advice: clean(vulns.advice), source: vulns.source }
+        : null,
   };
 
   // ---- Key facts, in reading order ----------------------------------------------
@@ -274,6 +281,8 @@ export function buildReport(result: AnalysisResult, options: ReportOptions): Rep
       value: `${deviceSecurity.known_bugs}, of which ${deviceSecurity.used_in_attacks} used in real attacks (NVD, CISA)`,
     });
   }
+  if (deviceSecurity.ai_explanation?.advice)
+    facts.push({ label: "What to do about the phone (AI explanation, Google Gemini)", value: deviceSecurity.ai_explanation.advice });
 
   const strings = result.strings;
   const hidden: string[] = [];

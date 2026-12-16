@@ -1,7 +1,8 @@
 "use client";
 /**
  * DevicePanel.tsx  -  the Device tab: facts about the phone that took the
- * photo. No AI and no guessing (the user's rule, 2026-12-13).
+ * photo. Sections 1-3 are facts from public lists, no AI and no guessing
+ * (the user's rule, 2026-12-13). Section 4 is the one AI part (2026-12-16).
  *
  * WHAT IT SHOWS, top to bottom:
  *   1. What the photo says: the phone's make/model and the software version
@@ -12,7 +13,11 @@
  *   3. Known security bugs in that version (NVD): counts by severity, the
  *      ones on CISA's "used in real attacks" list first, then the most
  *      severe others, each with "fixed in" and a link to its NVD page.
- *   4. How to read it: today's status of the model/version, not this
+ *   4. In plain words (Google Gemini, ONLY for an old phone): what those
+ *      bugs mean for a normal person and what to do. Clearly marked as an
+ *      AI answer; severity, "used in attacks" and "fixed in" next to each
+ *      bug are OUR facts from NVD/CISA, not the AI's.
+ *   5. How to read it: today's status of the model/version, not this
  *      phone's installed updates; known bugs do not mean it was hacked.
  *
  * None of this changes the risk score (an old phone does not make a photo
@@ -26,7 +31,16 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
 import { deviceName } from "@/lib/format";
-import type { AnalysisResult, CveItem, CveReport, CveSeverity, SupportEntry, SupportInfo } from "@/types/api";
+import type {
+  AnalysisResult,
+  CveItem,
+  CveReport,
+  CveSeverity,
+  ExplainedBug,
+  SupportEntry,
+  SupportInfo,
+  VulnExplanation,
+} from "@/types/api";
 
 import { HowToRead, NotApplicable, ToolPanel } from "./PanelParts";
 
@@ -320,16 +334,93 @@ function CveSection({ report, osName }: { report: CveReport | null | undefined; 
 }
 
 // ---------------------------------------------------------------------------
+// 4. In plain words (Google Gemini, only for an old phone)
+// ---------------------------------------------------------------------------
+function AiBadge() {
+  return <span className="rounded-sm bg-iris-soft px-1.5 py-0.5 text-xs font-semibold text-iris">AI explanation</span>;
+}
+
+function ExplainedRow({ bug }: { bug: ExplainedBug }) {
+  const look = SEVERITY_LOOK[bug.severity];
+  return (
+    <li className="flex gap-3 border-t border-line py-3">
+      <span aria-hidden className={`mt-2 size-2 shrink-0 rounded-full ${look.dot}`} />
+      <div className="min-w-0">
+        <p className="leading-relaxed text-ink">{bug.what_it_means}</p>
+        <p className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
+          <Outside href={bug.url}>
+            <span className="font-mono">{bug.id}</span>
+          </Outside>
+          <span className={`font-semibold ${look.text}`}>{look.label}</span>
+          {bug.exploited && <span className="font-semibold text-bad">Used in real attacks</span>}
+          {bug.fixed_in && <span className="text-muted">fixed in {bug.fixed_in}</span>}
+        </p>
+      </div>
+    </li>
+  );
+}
+
+function PlainWordsSection({ vulns }: { vulns: VulnExplanation }) {
+  if (vulns.status === "disabled") {
+    return <Message title="Not explained.">{vulns.reason ?? "Bug explanations are not set up on this server."}</Message>;
+  }
+  if (vulns.status === "busy" || vulns.status === "unavailable") {
+    return (
+      <Message title="No explanation right now.">
+        {vulns.reason ?? "The AI did not answer."} The bug list above is complete without it.
+      </Message>
+    );
+  }
+
+  return (
+    <article className="rounded-md border border-line bg-paper p-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <AiBadge />
+        {vulns.phone && (
+          <span className="text-sm text-muted">
+            for <span className="font-semibold text-ink">{vulns.phone}</span>
+            {vulns.software ? ` on ${vulns.software}` : ""}
+          </span>
+        )}
+      </div>
+      {vulns.summary && <p className="mt-3 font-display text-lg font-bold leading-snug">{vulns.summary}</p>}
+
+      {vulns.bugs.length > 0 && (
+        <ul className="mt-3" aria-label="What each bug means">
+          {vulns.bugs.map((bug) => (
+            <ExplainedRow key={bug.id} bug={bug} />
+          ))}
+        </ul>
+      )}
+
+      {vulns.advice && (
+        <div className="mt-4 rounded-md border-l-4 border-warn bg-warn/10 px-4 py-3">
+          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-warn">What to do</p>
+          <p className="mt-1 leading-relaxed text-ink">{vulns.advice}</p>
+        </div>
+      )}
+
+      <p className="mt-4 text-xs leading-relaxed text-muted">
+        {vulns.note} Severity, &ldquo;used in real attacks&rdquo; and &ldquo;fixed in&rdquo; come from NVD and CISA,
+        not from the AI. Only the phone name, software version and the public bug list were sent to Google Gemini,
+        never the photo.
+      </p>
+    </article>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // The tab
 // ---------------------------------------------------------------------------
 export default function DevicePanel({ result }: { result: AnalysisResult }) {
   const support = result.device_support;
   const report = result.device_cves;
+  const vulns = result.device_vulns;
   const software = result.device_software;
   const osName = software ? `${OS_NAMES[software.os]} ${software.version}` : "this version";
 
   const intro =
-    "Facts about the phone that took the photo, from public lists: does it still get security updates, and which known security bugs does its software version have. No AI and no guessing. This never changes the risk score.";
+    "Facts about the phone that took the photo, from public lists: does it still get security updates, and which known security bugs does its software version have. For an old phone, an AI then explains those bugs in plain words. This never changes the risk score.";
 
   if (support === undefined && report === undefined) {
     return (
@@ -362,6 +453,18 @@ export default function DevicePanel({ result }: { result: AnalysisResult }) {
         </div>
       </section>
 
+      {vulns && vulns.status !== "skipped" && (
+        <section aria-labelledby="device-plain" className="mt-8">
+          <SectionTitle id="device-plain">In plain words</SectionTitle>
+          <p className="mt-0.5 text-sm text-muted">
+            Shown only for an old phone: its updates have ended, or its version has bugs used in real attacks.
+          </p>
+          <div className="mt-3">
+            <PlainWordsSection vulns={vulns} />
+          </div>
+        </section>
+      )}
+
       <HowToRead>
         <p>
           These describe the phone model and software version <strong className="text-ink">as they are today</strong>,
@@ -374,7 +477,8 @@ export default function DevicePanel({ result }: { result: AnalysisResult }) {
           version in the photo can be changed by anyone.
         </p>
         <p className="mt-2">
-          Sources: endoflife.date, NVD (NIST) and CISA. What is sent to them:{" "}
+          Sources: endoflife.date, NVD (NIST) and CISA; the plain-words part is Google Gemini&rsquo;s AI answer and can
+          simplify or miss details. What is sent to them:{" "}
           <Link href="/privacy#device-facts" className="font-medium text-iris underline underline-offset-2 hover:text-ink">
             privacy page
           </Link>

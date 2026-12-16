@@ -43,14 +43,13 @@
  *                                  outside sites, NetraAI sends them nothing)
  *     - rate limit / logs         backend/app/core/rate_limit.py, errors.py, Dockerfile
  *     - hosts                      Vercel (website), Hugging Face (backend)
- *   The Gemini text follows Google's Gemini API terms (effective 23 March
- *   2026): on the FREE tier Google may use what is sent to improve and train
- *   its models, and human reviewers may read it. When the owner sets a paid
- *   OPENAI_API_KEY, OpenAI is used instead (services/openai_chat.py, sent with
- *   store=false): by OpenAI's API data terms it is not used for training by
- *   default and may be kept up to 30 days for abuse checks. The page cannot
- *   know which key is set, so it describes both; the notice in
- *   PlaceGuessCard.tsx names the one actually used. Anything new that sends data to another service must
+ *   KEY SPLIT (owner's decision 2026-12-16): the place guess (the PHOTO)
+ *   goes ONLY to OpenAI (paid key, services/openai_chat.py, store=false: by
+ *   OpenAI's API data terms not used for training by default, kept up to 30
+ *   days for abuse checks). Google Gemini (FREE tier: Google may use what is
+ *   sent to train its models, human reviewers may read it) gets ONLY the
+ *   phone jobs, text only: the phone lookup and the old-phone bug
+ *   explanation (device/vuln_explain.py). Never the photo. Anything new that sends data to another service must
  *   be added here first, and LAST_UPDATED changed.
  *
  * A server component with fixed text: pre-built once, no browser code.
@@ -64,7 +63,7 @@ export const metadata: Metadata = {
   description: "What happens to your photo on NetraAI: analysed in memory, never saved, nothing sold or tracked.",
 };
 
-const LAST_UPDATED = "13 December 2026";
+const LAST_UPDATED = "16 December 2026";
 
 const SUMMARY = [
   "Your photo is analysed in our server's memory and then thrown away. It is never written to disk or a database.",
@@ -72,7 +71,7 @@ const SUMMARY = [
   "The results exist only in your browser tab. Close or reload it and they are gone.",
   "If the photo has a GPS position, only that position, rounded to about 100 m, is sent to OpenStreetMap to find the address.",
   "The map loads from OpenStreetMap only when you press “Show map”.",
-  "Your photo goes to an AI service (Google's Gemini, or OpenAI if this site uses a paid OpenAI key) only if you press “Ask AI where this is”, and then only a smaller copy with its hidden data removed. The notice before sending names which one.",
+  "Your photo goes to an AI service (OpenAI) only if you press “Ask AI where this is”, and then only a smaller copy with its hidden data removed. Google’s Gemini AI never gets the photo: only the phone’s name, software version and public bug list.",
   "After an AI place guess, only the guessed place's name or estimated position goes to Wikimedia Commons for photos of that place. Your browser then loads those photos from Wikimedia.",
   "After an AI place guess, only the guessed place's name and city go to Wikipedia for a short summary of that place.",
   "If the photo names the phone or camera that took it, only that name (for example “OPPO CPH1809”) is sent to the same AI service to find when it came out. Never the photo.",
@@ -168,31 +167,24 @@ export default function PrivacyPage() {
 
         <Section id="ai" title="If you press “Ask AI where this is”">
           <p>
-            This button asks <Outside href="https://ai.google.dev/">Google&rsquo;s Gemini AI</Outside> to guess where
-            the photo was taken. <strong>It is off until you press it</strong>, and nothing goes to Google before that.
+            This button asks <Outside href="https://openai.com/">OpenAI</Outside>&rsquo;s AI to guess where the
+            photo was taken. <strong>It is off until you press it</strong>, and nothing goes to OpenAI before that.
+            This is the <strong>only</strong> feature that sends the picture to an AI; Google&rsquo;s Gemini AI never
+            gets it.
           </p>
           <p>
-            When you press it, our server sends Google <strong>a smaller copy of the picture with all its hidden data
+            When you press it, our server sends OpenAI <strong>a smaller copy of the picture with all its hidden data
             removed</strong> (no GPS position, camera details, dates or file name), plus any text our server read in
-            the picture, such as signs. Google sees the request coming from our server, not from your browser or
+            the picture, such as signs. OpenAI sees the request coming from our server, not from your browser or
             your IP address. We do not keep the picture or the answer; the answer goes back only to your tab.
           </p>
           <p>
-            <strong>Please read this before you press it.</strong> We use Gemini&rsquo;s free service. Under{" "}
-            <Outside href="https://ai.google.dev/gemini-api/terms">Google&rsquo;s terms</Outside> for it, Google may
-            use what is sent to improve its products, <strong>including training its AI</strong>, and{" "}
-            <strong>people at Google may look at it</strong> (Google says it first removes the link to our account).
-            So do not use the button on private photos, such as photos of people, documents, or the inside of a home.
-          </p>
-          <p>
-            <strong>If this site uses a paid OpenAI key instead.</strong> The site owner can switch the AI to{" "}
-            <Outside href="https://openai.com/">OpenAI</Outside>. Then the same smaller, cleaned copy and text go to
-            OpenAI instead of Google, and nothing goes to Google. The notice you see before sending always names the
-            company it will go to. Under{" "}
+            <strong>Please read this before you press it.</strong> Under{" "}
             <Outside href="https://openai.com/enterprise-privacy/">OpenAI&rsquo;s terms for its paid API</Outside>,
             OpenAI does not use what is sent to train its AI unless the site owner agrees to that (we do not), and it
             may keep it for up to 30 days to check for abuse before deleting it. Our server also asks OpenAI not to
-            store the conversation. The advice above still holds: do not send private photos.
+            store the conversation. Even so, do not use the button on private photos, such as photos of people,
+            documents, or the inside of a home.
           </p>
           <p>
             The answer is <strong>an AI guess, not a fact</strong>. It can be wrong or name a place that does not
@@ -243,16 +235,17 @@ export default function PrivacyPage() {
             Many photos store the make and model of the phone or camera, such as &ldquo;OPPO&rdquo; and
             &ldquo;CPH1809&rdquo;. To tell you which phone that is, when it came out and the newest software it got,
             our server <strong>automatically</strong> sends <strong>only those two short pieces of text</strong> to{" "}
-            <Outside href="https://ai.google.dev/">Google&rsquo;s Gemini AI</Outside> (or to OpenAI, if this site uses
-            a paid OpenAI key; see above). <strong>It never sends the photo</strong>, its GPS position, dates, file
+            <Outside href="https://ai.google.dev/">Google&rsquo;s Gemini AI</Outside>.{" "}
+            <strong>It never sends the photo</strong>, its GPS position, dates, file
             name, or anything about you, and the AI service sees the request coming from our server, not from you.
           </p>
           <p>
             So the same model is not asked twice, the server remembers each model&rsquo;s answer{" "}
             <strong>in memory for at most 7 days</strong>. This is not linked to any photo or to you, and it is gone
-            when the server restarts. As with the button above, with Gemini&rsquo;s free service Google may use the
-            model name to improve its AI and people at Google may see it; with OpenAI&rsquo;s paid service it is not
-            used for training.
+            when the server restarts. We use Gemini&rsquo;s free service: under{" "}
+            <Outside href="https://ai.google.dev/gemini-api/terms">Google&rsquo;s terms</Outside> for it, Google may
+            use what is sent, <strong>including to train its AI</strong>, and people at Google may see it. That is why
+            only text about the phone goes there, never the photo.
           </p>
           <p>
             The answer comes from the AI&rsquo;s own knowledge, <strong>not checked online</strong>, so it can be out
@@ -262,7 +255,8 @@ export default function PrivacyPage() {
 
         <Section id="device-facts" title="Security updates and known bugs of the phone">
           <p>
-            These checks use <strong>no AI and no guessing</strong>: only facts from public lists. They also run{" "}
+            The update and bug checks use <strong>no AI and no guessing</strong>: only facts from public lists. They
+            also run{" "}
             <strong>automatically</strong>, and only when the photo itself names the phone or states its software
             version.
           </p>
@@ -299,6 +293,18 @@ export default function PrivacyPage() {
             patches may have fixed some of them, and the photo does not say which. NVD adds version data to new bugs
             slowly, so the count is a minimum. None of this changes the risk score: an old phone does not make a photo
             fake.
+          </p>
+          <p>
+            <strong>The bugs in plain words (AI).</strong> Only for an <strong>old phone</strong>, one whose security
+            updates have ended or whose version has bugs used in real attacks, our server then{" "}
+            <strong>automatically</strong> asks <Outside href="https://ai.google.dev/">Google&rsquo;s Gemini AI</Outside>{" "}
+            to explain those bugs simply and say what to do. It sends <strong>only text</strong>: the phone&rsquo;s
+            name, its software version, whether it still gets updates, and the public bug list from NVD (bug numbers,
+            severity and NVD&rsquo;s own descriptions). <strong>Never the photo</strong>, its GPS position, dates, file
+            name or anything about you, and Google sees the request coming from our server. The same Google terms as
+            above apply. The server remembers each explanation <strong>in memory for at most 7 days</strong>, not
+            linked to any photo or to you. It is marked as an AI answer: the bug list is the fact, the explanation
+            can simplify or miss details, and it never changes the risk score.
           </p>
         </Section>
 
