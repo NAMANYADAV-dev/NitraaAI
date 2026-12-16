@@ -3,6 +3,7 @@
  *
  * WHAT IT DOES:
  *   1. What the verdict means, and which findings decided it.
+ *   1b. The score by section, and how far to trust it (ScoreBreakdown).
  *   2. EVERY finding, numbered like the tags on the image. Click one to open
  *      the check that found it.
  *   3. One card per main tab (Camera & file, Edits, Hidden data, Location):
@@ -11,6 +12,7 @@
  */
 
 import FindingsList from "@/components/report/FindingsList";
+import ScoreBreakdown from "@/components/results/ScoreBreakdown";
 import { SEVERITY, worstSeverity } from "@/lib/severity";
 import { GROUPS, tabForTool, tabInfo, type TabId } from "@/lib/result-tabs";
 import type { AnalysisResult, Finding } from "@/types/api";
@@ -104,6 +106,11 @@ function quietSummary(id: TabId, r: AnalysisResult): string {
     case "strings":
       return `${r.strings?.total_found ?? 0} text strings found`;
     case "stego":
+      // A JPEG: the Frequency engine tests its stored numbers instead.
+      if (!r.stego?.applicable && r.stego_frequency?.applicable)
+        return r.stego_frequency.jsteg_share > 0
+          ? `JPEG numbers evened out in ${Math.round(r.stego_frequency.jsteg_share * 100)}%`
+          : "JPEG numbers look normal";
       return !r.stego?.applicable
         ? "Not checked"
         : r.stego.findings[0]?.severity === "info"
@@ -146,6 +153,9 @@ export default function OverviewPanel({ result, meaning, numberOf, onOpen, onFin
           </ul>
         </div>
       )}
+
+      {/* ---------- 1b. Score by section + confidence (older servers: none) ---------- */}
+      {result.score_breakdown && <ScoreBreakdown breakdown={result.score_breakdown} />}
 
       {/* ---------- 2. Every finding ---------- */}
       <section aria-label="All findings" className="mt-8">

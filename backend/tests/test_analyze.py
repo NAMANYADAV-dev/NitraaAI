@@ -355,3 +355,105 @@ def test_cors_refuses_other_headers_and_evil_sites(client):
     assert sneaky.status_code == 400
     evil = client.post("/api/analyze", files={"file": ("x.png", b"no", "image/png")}, headers={"Origin": "https://evil.vercel.app"})
     assert "access-control-allow-origin" not in evil.headers           # the browser hides the reply
+
+
+# ------------------------------------------------- score engine breakdown --
+SECTION_ORDER = ["file_metadata", "location", "provenance", "edits", "hidden_data", "steganography", "lookups"]
+
+
+def test_score_breakdown_is_returned(client, png_bytes):
+    body = post_file(client, "pic.png", png_bytes).json()
+    breakdown = body["score_breakdown"]
+    assert [s["id"] for s in breakdown["sections"]] == SECTION_ORDER
+    # Every built tool ran on this PNG, so every section with tools is fully covered.
+    assert breakdown["coverage"] == 1.0
+    assert all(s["coverage"] == 1.0 for s in breakdown["sections"] if s["tools_total"])
+    # "No camera metadata found" (LOW) is the only evidence: File & metadata.
+    by_id = {s["id"]: s for s in breakdown["sections"]}
+    assert "No camera metadata found" in by_id["file_metadata"]["reasons"]
+    # The engine's score is the score shown (authentic, inside its band).
+    assert breakdown["score"] == body["risk_score"]
+    # A clean PNG, all tools ran, nothing disagrees: high confidence.
+    assert breakdown["reliability"] == 1.0
+    assert breakdown["confidence_level"] == "high"
+
+
+def test_low_jpeg_quality_lowers_reliability_not_the_verdict(client):
+    body = post_file(client, "photo.jpg", _jpeg_at(40), "image/jpeg").json()
+    breakdown = body["score_breakdown"]
+    assert breakdown["reliability"] <= 0.5
+    assert any("JPEG quality 40" in note for note in breakdown["reliability_notes"])
+    # Pulls confidence down (all tools ran, sections agree: cube root of 0.5).
+    assert breakdown["confidence"] < 0.8
+
+
+# ------------------------------------------------- stego engine 1 (Pixel) --
+def test_pixel_engine_reads_a_hidden_message(client):
+    import io
+
+    import numpy as np
+    from PIL import Image
+
+    rng = np.random.default_rng(5)
+    pixels = rng.integers(40, 200, (120, 160, 3), dtype=np.uint8)
+    message = b"The meeting moved to Friday evening, same place as before."
+    bits = np.unpackbits(np.frombuffer(message, np.uint8))
+    flat = pixels.reshape(-1)
+    flat[: len(bits)] = (flat[: len(bits)] & 0xFE) | bits
+    buffer = io.BytesIO()
+    Image.fromarray(flat.reshape(pixels.shape)).save(buffer, "PNG")
+
+    body = post_file(client, "secret.png", buffer.getvalue()).json()
+    assert body["stego_pixel"]["applicable"] is True
+    assert body["stego_pixel"]["hits"][0]["preview"].startswith("The meeting moved")
+    titles = {f["title"]: f["severity"] for f in body["findings"]}
+    assert titles["A hidden text message is in the lowest pixel bits"] == "medium"
+    steg = {s["id"]: s for s in body["score_breakdown"]["sections"]}["steganography"]
+    assert steg["tools_ran"] == [
+        "stego", "stego-pixel", "stego-statistical", "stego-structure", "stego-frequency", "stego-payload",
+    ]
+    assert body["stego_payload"]["pieces"][0]["kind"] == "text"     # the message, described
+    assert body["stego_frequency"]["applicable"] is False      # a PNG: JPEG numbers only
+    assert body["stego_structure"]["file_type"] == "PNG"
+    # The Statistical engine is a second opinion: INFO only.
+    assert body["stego_stats"]["applicable"] is True
+    assert {f["severity"] for f in body["findings"] if f["tool"] == "stego-statistical"} == {"info"}
+    assert "A hidden text message is in the lowest pixel bits" in steg["reasons"]
+
+
+def test_pixel_engine_skips_jpeg(client, jpeg_bytes):
+    body = post_file(client, "photo.jpg", jpeg_bytes, "image/jpeg").json()
+    assert body["stego_pixel"]["applicable"] is False
+    assert not [f for f in body["findings"] if f["tool"] == "stego-pixel"]
+
+
+# --------------------------------------------- stego engine 3 (Structure) --
+def test_structure_engine_finds_a_zip_appended_to_a_jpeg(client, jpeg_bytes):
+    import io
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as zf:
+        zf.writestr("plan.txt", "the plans are in the safe")
+    body = post_file(client, "photo.jpg", jpeg_bytes + buffer.getvalue(), "image/jpeg").json()
+    structure = body["stego_structure"]
+    assert structure["carved"][0]["where"] == "after the end of the image"
+    titles = {f["title"]: (f["tool"], f["severity"]) for f in body["findings"]}
+    assert titles["A ZIP archive (or Office / JAR file) is hidden after the end of the image"] == ("stego-structure", "high")
+    assert body["verdict"] == "malicious"
+
+
+# --------------------------------------------- stego engine 4 (Frequency) --
+def test_frequency_engine_runs_on_a_jpeg(client):
+    import io
+
+    import numpy as np
+    from PIL import Image
+
+    noisy = np.random.default_rng(3).normal(128, 20, (240, 320, 3)).clip(0, 255).astype(np.uint8)
+    buffer = io.BytesIO()
+    Image.fromarray(noisy).save(buffer, "JPEG", quality=85)
+    body = post_file(client, "photo.jpg", buffer.getvalue(), "image/jpeg").json()
+    freq = body["stego_frequency"]
+    assert freq["applicable"] is True and freq["jsteg_share"] == 0.0
+    assert [f["severity"] for f in body["findings"] if f["tool"] == "stego-frequency"] == ["info"]

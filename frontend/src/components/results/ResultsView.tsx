@@ -79,6 +79,7 @@ import type { AnalysisResult } from "@/types/api";
 
 import ImageStage, { type StageBox, type StageMarker } from "./ImageStage";
 import ReportActions from "./ReportActions";
+import { ConfidenceBadge } from "./ScoreBreakdown";
 import { DEFAULT_MAGNIFIER, type MagnifierSettings } from "@/components/viewer/Magnifier";
 
 interface ResultsViewProps {
@@ -311,6 +312,12 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
             <p className="mt-1 text-sm text-muted">
               Risk score <span className="font-semibold text-ink">{result.risk_score}</span> / 100
             </p>
+            {/* How far to trust it (score engine). Older servers send none. */}
+            {result.score_breakdown && (
+              <p className="mt-0.5 text-xs">
+                <ConfidenceBadge level={result.score_breakdown.confidence_level} />
+              </p>
+            )}
           </div>
           <button
             type="button"

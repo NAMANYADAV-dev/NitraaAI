@@ -2,13 +2,15 @@
  * report-pdf.ts  -  "Download PDF": a short case report, made in the browser.
  *
  * WHAT IT DOES:
- *   Turns the report data (lib/report-data.ts) into an A4 PDF of about two
- *   pages, with only what matters for a decision:
+ *   Turns the report data (lib/report-data.ts) into an A4 PDF of two to
+ *   three pages, with only what matters for a decision:
  *
  *     Page 1  header, file facts and SHA-256, the verdict with its risk
- *             score and what decided it, the photo with its numbered tags,
- *             and the IMPORTANT findings (Medium, High, Critical) explained
- *     Page 2  key facts (camera, date, location, phone security, hidden
+ *             score, its confidence and what decided it, the photo with its
+ *             numbered tags, and the IMPORTANT findings (Medium, High,
+ *             Critical) explained
+ *     Page 2  the score by section (one bar each) and what the confidence
+ *             is made of, key facts (camera, date, location, phone security, hidden
  *             data, chat apps), the other findings by title, the checks
  *             that could not run, and the limits of the report
  *
@@ -50,6 +52,11 @@ const VERDICT_COLOUR: Record<string, string> = {
   malicious: BAD,
 };
 const SEVERITY_COLOUR: Record<string, string> = { info: MUTED, low: IRIS, medium: WARN, high: BAD, critical: BAD };
+const CONFIDENCE_COLOUR: Record<string, string> = { high: OK, medium: WARN, low: BAD };
+
+/** Section bar colour: the same lines as the verdict bands (25, 60). */
+const sectionColour = (score: number) => (score >= 60 ? BAD : score >= 25 ? WARN : IRIS);
+const percent = (share: number) => `${Math.round(share * 100)}%`;
 
 // ---- Page geometry (millimetres, A4) ------------------------------------------
 const PAGE_W = 210;
@@ -243,6 +250,13 @@ export async function downloadPdf(report: ReportData, photoSrc: string): Promise
   doc.roundedRect(MARGIN, y, CONTENT_W, boxH, 2, 2, "FD");
   font(20, "bold", colour);
   doc.text(pdfSafe(report.verdict.label), MARGIN + 6, y + 11);
+  // Confidence right after the verdict word (how far to trust it).
+  const confidence = report.verdict.confidence;
+  if (confidence) {
+    const labelW = doc.getTextWidth(pdfSafe(report.verdict.label)); // measured at 20
+    font(9.5, "bold", CONFIDENCE_COLOUR[confidence.level] ?? MUTED);
+    doc.text(pdfSafe(confidence.label), MARGIN + 6 + labelW + 4, y + 11);
+  }
   font(8.5, "normal", MUTED);
   doc.text("Risk score", PAGE_W - MARGIN - 6, y + 5, { align: "right" });
   font(15, "bold", INK);
@@ -321,6 +335,58 @@ export async function downloadPdf(report: ReportData, photoSrc: string): Promise
   // =========================== PAGE 2 ===========================================
   doc.addPage();
   y = MARGIN;
+
+  // ---- Score by section (score engine) ---------------------------------------------
+  if (report.sections.length) {
+    heading("Score by section");
+    const nameW = 42;
+    const barW = CONTENT_W - nameW - 14;
+    for (const section of report.sections) {
+      const planned = section.checks_total === 0;
+      const ran = section.checks_ran === null ? "" : `  ·  ${section.checks_ran} of ${section.checks_total} check${section.checks_total === 1 ? "" : "s"} ran`;
+      const note = planned ? "Coming in a later phase" : `${section.reasons.join("  ·  ") || "Nothing found"}${ran}`;
+      font(8.5, "normal", MUTED);
+      const noteLines: string[] = doc.splitTextToSize(pdfSafe(note), CONTENT_W - nameW);
+      const h = 5 + noteLines.length * lineHeight(8.5) + 1.5;
+      room(h);
+      font(9.5, "bold", INK);
+      doc.text(pdfSafe(section.name), MARGIN, y + 3.6);
+      if (!planned) {
+        doc.setFillColor(LINE);
+        doc.roundedRect(MARGIN + nameW, y + 2, barW, 1.8, 0.9, 0.9, "F");
+        if (section.score > 0) {
+          doc.setFillColor(sectionColour(section.score));
+          doc.roundedRect(MARGIN + nameW, y + 2, Math.max(1.8, (barW * section.score) / 100), 1.8, 0.9, 0.9, "F");
+        }
+        font(9.5, "bold", INK);
+        doc.text(String(section.score), PAGE_W - MARGIN, y + 3.6, { align: "right" });
+      }
+      font(8.5, "normal", MUTED);
+      noteLines.forEach((line, i) => doc.text(line, MARGIN + nameW, y + 7.6 + i * lineHeight(8.5)));
+      y += h;
+    }
+
+    if (confidence) {
+      y += 2;
+      factRow("Confidence", `${confidence.label}. ${confidence.meaning}`);
+      factRow("Checks that ran", confidence.checks_ran === null ? "Unknown" : percent(confidence.checks_ran));
+      factRow(
+        "File reliability",
+        `${percent(confidence.reliability)}${
+          confidence.reliability_notes.length
+            ? `: ${confidence.reliability_notes.join(" ")}`
+            : " - nothing in this file hides editing traces."
+        }`,
+      );
+      factRow(
+        "Agreement",
+        confidence.agreement >= 1
+          ? "The sections point the same way."
+          : "Only one section raises a flag; no other section backs it up.",
+      );
+    }
+  }
+
   heading("Key facts");
   for (const fact of report.facts) factRow(fact.label, fact.value);
   if (!report.location_included) {

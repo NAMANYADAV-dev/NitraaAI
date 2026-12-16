@@ -8,6 +8,8 @@ WHAT IT DOES:
         - every finding from every tool   (list of Finding, see finding.py)
         - one overall risk score   (0-100)
         - one overall verdict      (Verdict)
+        - the score engine's breakdown: one Σ score per section and a
+          confidence level (CombinedScore, see services/combiner.py)
 
 HOW IT IS USED:
     POST /api/analyze  ->  returns an AnalysisResult
@@ -25,6 +27,7 @@ from enum import Enum
 from pydantic import BaseModel, Field
 
 from app.schemas.finding import Finding
+from app.services.combiner import CombinedScore
 from app.services.device.cves import CveReport
 from app.services.device.eol import SupportInfo
 from app.services.device.phone_lookup import DeviceInfo
@@ -44,6 +47,11 @@ from app.services.location.ocr import OcrResult
 from app.services.forensics.metadata import MetadataResult
 from app.services.forensics.noise import NoiseResult
 from app.services.forensics.stego import StegoResult
+from app.services.forensics.stego_pixel import StegoPixelResult
+from app.services.forensics.stego_stats import StegoStatsResult
+from app.services.forensics.stego_structure import StegoStructureResult
+from app.services.forensics.stego_frequency import StegoFrequencyResult
+from app.services.forensics.stego_payload import StegoPayloadResult
 from app.services.security.c2pa_check import C2paResult
 from app.services.forensics.strings import StringsResult
 from app.services.forensics.thumbnail import ThumbnailResult
@@ -120,6 +128,21 @@ class AnalysisResult(BaseModel):
     # Phase 2: content hidden under fully transparent pixels (+ revealed image).
     hidden_pixels: HiddenPixelsResult | None = None
     stego: StegoResult | None = None             # data in the lowest bits
+    # Steganography engine 1 (Pixel): a file or message READ out of the
+    # lowest bits, zsteg-style (stego above only measures them).
+    stego_pixel: StegoPixelResult | None = None
+    # Steganography engine 2 (Statistical): SPA, the RS + SPA mix and a ±1
+    # test, as a second opinion. Shown only: it never changes the score yet.
+    stego_stats: StegoStatsResult | None = None
+    # Steganography engine 3 (Structure): the PNG chunks / JPEG segments,
+    # wrong checksums, bytes between blocks, files carved out (binwalk-style).
+    stego_structure: StegoStructureResult | None = None
+    # Steganography engine 4 (Frequency): JPEG only. JSteg chi-square on the
+    # stored DCT numbers; the F5 estimate is shown, never scored.
+    stego_frequency: StegoFrequencyResult | None = None
+    # Steganography engine 5 (Payload): WHAT each hidden piece the other
+    # engines found is (file type, code, text, encrypted, entropy).
+    stego_payload: StegoPayloadResult | None = None
 
     # Phase 3: does the small preview stored in EXIF match the picture?
     thumbnail: ThumbnailResult | None = None
@@ -178,6 +201,14 @@ class AnalysisResult(BaseModel):
     # The 1-3 finding titles that decided the verdict, strongest first.
     # Empty for "authentic" (nothing decided it: nothing was found).
     verdict_reasons: list[str] = Field(default_factory=list)
+
+    # How the score was made (score engine): one Σ score per section
+    # (File & metadata, Location, Provenance, Edit detection, Hidden data,
+    # Steganography, Lookups), and how far to trust the result: coverage
+    # (tools that ran), reliability (JPEG quality, re-saved by an app),
+    # agreement between sections -> confidence high / medium / low.
+    # The confidence never changes the verdict. None until scoring has run.
+    score_breakdown: CombinedScore | None = None
 
     # When the analysis ran, in UTC. Used in the PDF report as the timestamp.
     analyzed_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

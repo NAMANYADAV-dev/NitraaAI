@@ -13,6 +13,10 @@ WHAT IT CHECKS:
     2. The score always sits inside its verdict's band, and never leaves 0-100.
     3. The same tool repeating itself counts less than different tools agreeing.
     4. Reasons: the deciding findings, strongest first, each once, at most 3.
+    5. Score engine (Layer 3): the score comes from the combiner, the same
+       with or without a ready-made combiner result; reliability never
+       changes the verdict; section weights move the score but the band
+       still holds it.
 
     Findings are made by hand here, so these tests check the RULES on their
     own, without running any image tool.
@@ -21,6 +25,7 @@ WHAT IT CHECKS:
 
 from app.schemas.analysis import Verdict
 from app.schemas.finding import Finding, Severity
+from app.services.combiner import combine
 from app.services.scoring import BANDS, score_findings
 
 INFO, LOW, MEDIUM, HIGH, CRITICAL = (
@@ -192,3 +197,30 @@ def test_reasons_are_unique_strongest_first_and_capped():
     ])
     assert len(result.reasons) == 3
     assert len(set(result.reasons)) == 3
+
+
+# ------------------------------------------------- score engine (Layer 3) --
+def test_ready_made_combiner_result_gives_the_same_answer():
+    findings = [f("metadata", MEDIUM, "Odd maker notes"), f("ela", LOW), f("noise", HIGH, "Noise mismatch")]
+    assert score_findings(findings, combine(findings)) == score_findings(findings)
+
+
+def test_low_reliability_never_changes_verdict_or_score():
+    findings = [f("ela", HIGH, "Pasted area")]
+    shared = findings + [
+        Finding(tool="jpeg-quality", severity=INFO, title="Last saved at JPEG quality 40", detail="",
+                evidence={"quality": 40}),
+        Finding(tool="service", severity=INFO, title="Shared through WhatsApp", detail="",
+                evidence={"service": "WhatsApp", "clues": ["filename"]}),
+    ]
+    assert score_findings(shared) == score_findings(findings)
+
+
+def test_section_weights_move_the_score_inside_the_band():
+    findings = [f("ela", MEDIUM, "Bright area")]               # suspicious, 33
+    plain = score_findings(findings)
+    heavier = score_findings(findings, combine(findings, weights={"edits": 2.0}))
+    assert plain.verdict == heavier.verdict == Verdict.SUSPICIOUS
+    assert heavier.risk_score > plain.risk_score
+    low, high = BANDS[Verdict.SUSPICIOUS]
+    assert low <= heavier.risk_score <= high

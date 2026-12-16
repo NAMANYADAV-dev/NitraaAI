@@ -7,6 +7,8 @@
  *     the image (amber), because those matter most. When every byte after
  *     the end is known phone data (motion video, HDR gain map, Samsung
  *     block ...), that box is a calm grey note listing the pieces instead.
+ *   - The file's structure, block by block, and files carved out of it
+ *     (steganography engine 3, FileStructureBox).
  *   - Web and email addresses found.
  *   - Every string in a searchable table, with where it was found and its
  *     byte position. Code-like strings are highlighted.
@@ -22,6 +24,7 @@ import { useState } from "react";
 
 import type { AnalysisResult, FoundString, StringsResult, TrailerPiece } from "@/types/api";
 
+import FileStructureBox from "./FileStructureBox";
 import { HowToRead, Stat, ToolPanel } from "./PanelParts";
 
 const REGION_LABEL: Record<FoundString["region"], string> = {
@@ -110,6 +113,7 @@ export default function StringsPanel({ result }: { result: AnalysisResult }) {
         </div>
       )}
       {strings.bytes_after_end > 0 && <AfterEndBox strings={strings} />}
+      <FileStructureBox result={result} />
 
       <dl className="grid grid-cols-3 gap-x-8">
         <Stat label="Strings found" value={strings.total_found} />

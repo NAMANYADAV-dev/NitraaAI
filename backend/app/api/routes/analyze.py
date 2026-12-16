@@ -64,11 +64,17 @@ from app.services.location.ocr import analyze_ocr
 from app.services.forensics.metadata import analyze_metadata
 from app.services.forensics.noise import analyze_noise
 from app.services.forensics.stego import analyze_stego
+from app.services.forensics.stego_pixel import analyze_stego_pixel
+from app.services.forensics.stego_stats import analyze_stego_stats
+from app.services.forensics.stego_structure import analyze_stego_structure
+from app.services.forensics.stego_frequency import analyze_stego_frequency
+from app.services.forensics.stego_payload import analyze_stego_payload
 from app.services.security.c2pa_check import analyze_c2pa
 from app.services.forensics.strings import analyze_strings
 from app.services.forensics.thumbnail import analyze_thumbnail
 from app.services.device.date_check import check_photo_date
 from app.services.forensics.service_traces import analyze_service_traces
+from app.services.combiner import combine
 from app.services.scoring import score_findings
 
 # A router is a group of related endpoints. main.py plugs it into the app
@@ -157,12 +163,51 @@ async def _run_tools(data: bytes, file_info: FileInfo) -> AnalysisResult:
 
     # Step 4: one overall answer from all findings together. Runs last, so
     # every tool's findings are in. Cheap (no image work), so no thread.
-    score = score_findings(result.findings)
+    # The score engine first (section scores + confidence), then the verdict
+    # rules on top of it. `ran` tells the engine which tools ran, for coverage.
+    combined = combine(result.findings, ran=tools_that_ran(result))
+    score = score_findings(result.findings, combined)
+    result.score_breakdown = combined
     result.risk_score = score.risk_score
     result.verdict = score.verdict
     result.verdict_summary = score.summary
     result.verdict_reasons = score.reasons
     return result
+
+
+# AnalysisResult field -> the tool name its findings carry. A field that is
+# set means that tool ran. (Device facts are descriptions, not checks, so
+# they are not listed: they belong to no score section.)
+RESULT_TOOLS: dict[str, str] = {
+    "digest": "digest",
+    "metadata": "metadata",
+    "jpeg_quality": "jpeg-quality",
+    "service": "service",
+    "c2pa": "c2pa",
+    "ela": "ela",
+    "strings": "strings",
+    "hidden_pixels": "hidden-pixels",
+    "stego": "stego",
+    "stego_pixel": "stego-pixel",
+    "stego_stats": "stego-statistical",
+    "stego_structure": "stego-structure",
+    "stego_frequency": "stego-frequency",
+    "stego_payload": "stego-payload",
+    "thumbnail": "thumbnail",
+    "noise": "noise",
+    "copy_move": "copy-move",
+    "jpeg_ghost": "jpeg-ghost",
+    "histogram": "histogram",
+    "luminance_gradient": "gradient",
+    "pca": "pca",
+    "gps": "gps",
+    "ocr": "ocr",
+}
+
+
+def tools_that_ran(result: AnalysisResult) -> list[str]:
+    """Tool names of every tool whose result is filled in."""
+    return [tool for field, tool in RESULT_TOOLS.items() if getattr(result, field) is not None]
 
 
 # Longest the device facts may take in all. They run alongside the image
@@ -230,6 +275,31 @@ async def _run_forensic_tools(result: AnalysisResult, data: bytes, file_info: Fi
     # and palette images it only draws the bit planes and says why.
     result.stego = await run(analyze_stego, data)
     result.findings.extend(result.stego.findings)
+
+    # Steganography engine 1 (Pixel): try to READ a file or message out of
+    # those lowest bits (zsteg-style, our own NumPy). Same files as stego.
+    result.stego_pixel = await run(analyze_stego_pixel, data)
+    result.findings.extend(result.stego_pixel.findings)
+
+    # Steganography engine 2 (Statistical): SPA, the RS + SPA mix and a ±1
+    # test on the same rows stego used. INFO only (a second opinion).
+    result.stego_stats = await run(analyze_stego_stats, data, result.stego)
+    result.findings.extend(result.stego_stats.findings)
+
+    # Steganography engine 3 (Structure): walk the PNG chunks / JPEG
+    # segments, check checksums and gaps, carve hidden files (binwalk-style).
+    result.stego_structure = await run(analyze_stego_structure, data)
+    result.findings.extend(result.stego_structure.findings)
+
+    # Steganography engine 4 (Frequency): JPEG only. Data in the stored DCT
+    # numbers (JSteg chi-square; the F5 estimate is shown only).
+    result.stego_frequency = await run(analyze_stego_frequency, data)
+    result.findings.extend(result.stego_frequency.findings)
+
+    # Steganography engine 5 (Payload): what each hidden piece the Structure
+    # and Pixel engines found actually is. Runs after both.
+    result.stego_payload = await run(analyze_stego_payload, data, result.stego_structure, result.stego_pixel)
+    result.findings.extend(result.stego_payload.findings)
 
     # Phase 3 - thumbnail: the small preview the camera stored in EXIF,
     # compared with the picture. A mismatch shows the photo before an edit.

@@ -9,6 +9,8 @@
  *       Verdict        <->  backend/app/schemas/analysis.py  (Verdict)
  *       FileInfo       <->  backend/app/schemas/analysis.py  (FileInfo)
  *       AnalysisResult <->  backend/app/schemas/analysis.py  (AnalysisResult)
+ *       SectionScore   <->  backend/app/services/sections.py (SectionScore)
+ *       ScoreBreakdown <->  backend/app/services/combiner.py (CombinedScore)
  *
  * WHY IT IS USEFUL:
  *   Types exist only while we write code (they vanish in the browser).
@@ -789,6 +791,134 @@ export interface StegoResult {
   findings: Finding[];
 }
 
+/** One way of reading the lowest bits that gave a file or text (stego_pixel.py). */
+export interface PixelHit {
+  /** "rgb" | "bgr" | "r" | "g" | "b" | "rgba" | "a" | "grey" */
+  channels: string;
+  /** 1 = bit 0 only, 2 = bits 1 and 0 */
+  bits: number;
+  order: "rows" | "columns";
+  /** "msb" = highest bit first */
+  bit_order: "msb" | "lsb";
+  /** A file type ("ZIP archive ..."), "text" or "code" */
+  kind: string;
+  /** 0, or 4 when a 4-byte length came first */
+  offset: number;
+  /** First readable characters (text and code). Untrusted: shown as text only. */
+  preview: string;
+  /** Characters of readable text in a row (0 for files). */
+  length: number;
+}
+
+/** Steganography engine 1, Pixel <-> backend/app/services/forensics/stego_pixel.py. */
+export interface StegoPixelResult {
+  /** false for JPEG, palette and other non-lossless images. */
+  applicable: boolean;
+  reason: string | null;
+  ways_tried: number;
+  hits: PixelHit[];
+  findings: Finding[];
+}
+
+/** One colour of the Statistical engine (stego_stats.py). */
+export interface ChannelStats {
+  channel: "red" | "green" | "blue" | "grey";
+  /** Sample Pairs Analysis: share of pixels with hidden bits (0-1). */
+  spa_estimate: number;
+  rs_estimate: number;
+  /** Average of RS and SPA. */
+  mixed_estimate: number;
+  /** ±1 test (calibrated HCF-COM); null = too few values to measure. */
+  matching_ratio: number | null;
+}
+
+/** Steganography engine 2, Statistical <-> backend/app/services/forensics/stego_stats.py.
+ *  A second opinion: its findings are INFO and never change the score yet. */
+export interface StegoStatsResult {
+  applicable: boolean;
+  channels: ChannelStats[];
+  spa_estimate: number;
+  mixed_estimate: number;
+  matching_ratio: number | null;
+  findings: Finding[];
+}
+
+/** One PNG chunk or JPEG segment (stego_structure.py). */
+export interface StructureBlock {
+  /** "IHDR", "IDAT" ... / "APP1", "DQT", "SOS", "EOI" ... */
+  kind: string;
+  /** What it is, e.g. "EXIF", "unknown chunk", "" */
+  name: string;
+  offset: number;
+  size: number;
+  known: boolean;
+  /** PNG only; null for JPEG. */
+  crc_ok: boolean | null;
+}
+
+/** The start of another file found inside this one (carving). */
+export interface CarvedFile {
+  kind: string;
+  offset: number;
+  where: "inside the image data" | "between blocks" | "after the end of the image";
+}
+
+/** Steganography engine 3, Structure <-> backend/app/services/forensics/stego_structure.py. */
+export interface StegoStructureResult {
+  /** PNG and JPEG only. */
+  applicable: boolean;
+  file_type: "PNG" | "JPEG" | "";
+  blocks: StructureBlock[];
+  image_end: number | null;
+  bytes_after_end: number;
+  /** JPEG: bytes between segments. */
+  gap_bytes: number;
+  bad_crc: string[];
+  unknown_blocks: string[];
+  carved: CarvedFile[];
+  findings: Finding[];
+}
+
+/** Steganography engine 4, Frequency <-> backend/app/services/forensics/stego_frequency.py (JPEG only). */
+export interface StegoFrequencyResult {
+  applicable: boolean;
+  /** Why not, for a JPEG that could not be tested (null for other formats). */
+  reason: string | null;
+  blocks_tested: number;
+  /** Mean distance of the read-back numbers to whole numbers. */
+  residual: number | null;
+  /** Largest part from the start with equalised pairs (JSteg), 0-1. */
+  jsteg_share: number;
+  /** Chi-square p of each growing part (5 % ... 100 %). */
+  jsteg_curve: number[];
+  /** F5 calibration estimate: shown only, never scored. */
+  f5_estimate: number | null;
+  findings: Finding[];
+}
+
+/** One hidden piece and what it is (stego_payload.py). */
+export interface PayloadPiece {
+  /** "after the end", "between JPEG blocks", "carved file (...)", "unknown PNG chunk", "lowest pixel bits (...)" */
+  source: string;
+  /** Byte position in the file; null for pixel bits. */
+  offset: number | null;
+  size: number;
+  /** A file type, "program code", "text", "encrypted or compressed data", "padding" or "binary data". */
+  kind: string;
+  /** Bits per byte, 0-8. */
+  entropy: number;
+  printable: number;
+  code: string | null;
+  /** Untrusted text from the file: shown as plain text only. */
+  preview: string;
+}
+
+/** Steganography engine 5, Payload <-> backend/app/services/forensics/stego_payload.py. */
+export interface StegoPayloadResult {
+  pieces: PayloadPiece[];
+  findings: Finding[];
+}
+
 /** Phase 2 hidden-pixels tool <-> backend/app/services/forensics/hidden_pixels.py. */
 export interface HiddenPixelsResult {
   /** false for JPEG and other images without an alpha channel. */
@@ -1036,6 +1166,16 @@ export interface AnalysisResult {
   hidden_pixels: HiddenPixelsResult | null;
   /** Phase 4: data hidden in the lowest bits. */
   stego?: StegoResult | null;
+  /** Steganography engine 1 (Pixel). Optional: older servers lack it. */
+  stego_pixel?: StegoPixelResult | null;
+  /** Steganography engine 2 (Statistical). Optional: older servers lack it. */
+  stego_stats?: StegoStatsResult | null;
+  /** Steganography engine 3 (Structure). Optional: older servers lack it. */
+  stego_structure?: StegoStructureResult | null;
+  /** Steganography engine 4 (Frequency). Optional: older servers lack it. */
+  stego_frequency?: StegoFrequencyResult | null;
+  /** Steganography engine 5 (Payload). Optional: older servers lack it. */
+  stego_payload?: StegoPayloadResult | null;
   thumbnail: ThumbnailResult | null;
   noise: NoiseResult | null;
   copy_move: CopyMoveResult | null;
@@ -1059,9 +1199,53 @@ export interface AnalysisResult {
   /** The 1-3 finding titles that decided the verdict, strongest first.
    *  Empty for "authentic". */
   verdict_reasons: string[];
+  /** Section scores + confidence (score engine). Optional: older servers lack it. */
+  score_breakdown?: ScoreBreakdown | null;
   /** ISO date-time text in UTC, e.g. "2026-12-02T16:38:03.774446Z".
    *  It arrives as text; use `new Date(result.analyzed_at)` to get a Date. */
   analyzed_at: string;
+}
+
+/** One Σ section of the score engine (Layer 1, sections.py). */
+export interface SectionScore {
+  /** "file_metadata" | "location" | "provenance" | "edits" | "hidden_data"
+   *  | "steganography" | "lookups" | "other" */
+  id: string;
+  /** Shown to people, e.g. "Edit detection". */
+  name: string;
+  /** 0-100: how worried this section alone is. */
+  score: number;
+  points: number;
+  /** Share of the section's built tools that ran (0-1); null = unknown. */
+  coverage: number | null;
+  tools_ran: string[];
+  /** Tools built in this section. 0 = none built yet (e.g. "lookups"). */
+  tools_total: number;
+  evidence_count: number;
+  /** Its strongest findings, at most 3. */
+  reasons: string[];
+}
+
+export type ConfidenceLevel = "high" | "medium" | "low";
+
+/** How the score was made, and how far to trust it (combiner.py).
+ *  The confidence never changes the verdict. */
+export interface ScoreBreakdown {
+  sections: SectionScore[];
+  /** Section id -> weight. All 1.0 until tuned on labelled images. */
+  weights: Record<string, number>;
+  points: number;
+  score: number;
+  /** 0-1: how much this file lets the tools see. */
+  reliability: number;
+  /** Why reliability went down, in plain words. */
+  reliability_notes: string[];
+  /** 0-1 share of tools that ran; null = unknown. */
+  coverage: number | null;
+  /** 0-1: do the sections point the same way? */
+  agreement: number;
+  confidence: number;
+  confidence_level: ConfidenceLevel;
 }
 
 /** Error body FastAPI sends for 400 / 413 / 415 / 429 responses. */

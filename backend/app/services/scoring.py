@@ -42,30 +42,37 @@ THE VERDICT (rules first, then the score must agree with it):
     label never disagree:
             authentic 0-24   suspicious 25-59   manipulated 60-89   malicious 80-100
 
+WHERE THE SCORE COMES FROM NOW (score engine, Layer 3):
+    Steps 1 and 2 are done by the score engine: sections.py splits the
+    points into the seven Σ sections (Layer 1), and combiner.py mixes them
+    with a weight per section (Layer 2). Every weight is 1.0, so the
+    combined score is exactly the score the two steps above give. This
+    file keeps what it always did: the verdict rules, the bands and the
+    reasons. Reliability and confidence from the combiner do NOT change
+    the verdict or the score; they tell people how far to trust them.
+
+    `score_findings(findings, combined)` takes the combiner's result when
+    the caller already made one (analyze.py does, to show the sections);
+    without it, it makes one itself.
+
 WHY "AUTHENTIC" IS WORDED CAREFULLY:
     It means "the checks that ran found nothing", not "proven real". The
     summary says so, because a clean result from a few tools is not proof.
 """
 
-import math
 from collections import defaultdict
 
 from pydantic import BaseModel, Field
 
 from app.schemas.analysis import Verdict
 from app.schemas.finding import Finding, Severity
+from app.services.combiner import CombinedScore, combine
 
-# Points per severity (step 1).
-POINTS: dict[Severity, float] = {
-    Severity.INFO: 0,
-    Severity.LOW: 6,
-    Severity.MEDIUM: 20,
-    Severity.HIGH: 45,
-    Severity.CRITICAL: 80,
-}
+# The shared point maths (steps 1 and 2) lives in points.py so the score
+# engine files can use it without a circular import. Re-exported here, so
+# `scoring.POINTS`, `scoring.is_evidence` ... keep working.
+from app.services.points import CURVE, DECAY, NOT_EVIDENCE, POINTS, is_evidence  # noqa: F401
 
-CURVE = 50          # bigger = slower climb toward 100
-DECAY = 0.5         # each next finding from the same tool counts this much less
 MAX_REASONS = 3
 
 # Tools whose findings are about EDITING the picture or its metadata.
@@ -77,12 +84,8 @@ EDITING_TOOLS = {
     "c2pa",
 }
 # Tools whose findings are about HIDING data or code in the file.
-HIDING_TOOLS = {"strings", "hidden-pixels", "stego"}
+HIDING_TOOLS = {"strings", "hidden-pixels", "stego", "stego-pixel", "stego-statistical", "stego-structure", "stego-frequency", "stego-payload"}
 
-# Findings that are true but say nothing about tampering (title starts with).
-NOT_EVIDENCE = (
-    "Photo contains its GPS location",   # privacy warning
-)
 
 # Score band per verdict (step 3): the score is kept inside it.
 BANDS: dict[Verdict, tuple[int, int]] = {
@@ -112,10 +115,6 @@ class ScoreResult(BaseModel):
     # The findings that decided the verdict, strongest first, e.g.
     # ["Maker notes are from Nikon, but the camera says Canon", ...]
     reasons: list[str] = Field(default_factory=list)
-
-
-def _is_evidence(finding: Finding) -> bool:
-    return finding.severity != Severity.INFO and not finding.title.startswith(NOT_EVIDENCE)
 
 
 def _points(findings: list[Finding]) -> float:
@@ -155,11 +154,19 @@ def _verdict(findings: list[Finding], raw_score: int) -> tuple[Verdict, list[Fin
     return Verdict.AUTHENTIC, []
 
 
-def score_findings(findings: list[Finding]) -> ScoreResult:
-    """Turn every tool's findings into one risk score and one verdict."""
-    evidence = [f for f in findings if _is_evidence(f)]
+def score_findings(findings: list[Finding], combined: CombinedScore | None = None) -> ScoreResult:
+    """Turn every tool's findings into one risk score and one verdict.
 
-    raw_score = round(100 * (1 - math.exp(-_points(evidence) / CURVE)))
+    `combined`: the score engine's result (combiner.combine) for these same
+    findings. Left out, it is made here.
+    """
+    if combined is None:
+        combined = combine(findings)
+
+    evidence = [f for f in findings if is_evidence(f)]
+
+    # Steps 1 + 2 (points and curve) now come from the score engine.
+    raw_score = combined.score
     verdict, deciding = _verdict(evidence, raw_score)
 
     low, high = BANDS[verdict]
