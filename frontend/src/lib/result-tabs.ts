@@ -182,6 +182,8 @@ export function tabForTool(tool: string): TabId {
   if (tool === "device" || tool === "service" || tool === "c2pa") return "metadata";
   // The steganography engines are shown on the Hidden bits tab.
   if (tool === "stego-pixel" || tool === "stego-statistical") return "stego";
+  // The Structure engine (blocks, carved files) sits with Files & scripts.
+  if (tool === "stego-structure") return "strings";
   return TABS.find((tab) => tab.tool === tool)?.id ?? "overview";
 }
 

@@ -843,6 +843,42 @@ export interface StegoStatsResult {
   findings: Finding[];
 }
 
+/** One PNG chunk or JPEG segment (stego_structure.py). */
+export interface StructureBlock {
+  /** "IHDR", "IDAT" ... / "APP1", "DQT", "SOS", "EOI" ... */
+  kind: string;
+  /** What it is, e.g. "EXIF", "unknown chunk", "" */
+  name: string;
+  offset: number;
+  size: number;
+  known: boolean;
+  /** PNG only; null for JPEG. */
+  crc_ok: boolean | null;
+}
+
+/** The start of another file found inside this one (carving). */
+export interface CarvedFile {
+  kind: string;
+  offset: number;
+  where: "inside the image data" | "between blocks" | "after the end of the image";
+}
+
+/** Steganography engine 3, Structure <-> backend/app/services/forensics/stego_structure.py. */
+export interface StegoStructureResult {
+  /** PNG and JPEG only. */
+  applicable: boolean;
+  file_type: "PNG" | "JPEG" | "";
+  blocks: StructureBlock[];
+  image_end: number | null;
+  bytes_after_end: number;
+  /** JPEG: bytes between segments. */
+  gap_bytes: number;
+  bad_crc: string[];
+  unknown_blocks: string[];
+  carved: CarvedFile[];
+  findings: Finding[];
+}
+
 /** Phase 2 hidden-pixels tool <-> backend/app/services/forensics/hidden_pixels.py. */
 export interface HiddenPixelsResult {
   /** false for JPEG and other images without an alpha channel. */
@@ -1094,6 +1130,8 @@ export interface AnalysisResult {
   stego_pixel?: StegoPixelResult | null;
   /** Steganography engine 2 (Statistical). Optional: older servers lack it. */
   stego_stats?: StegoStatsResult | null;
+  /** Steganography engine 3 (Structure). Optional: older servers lack it. */
+  stego_structure?: StegoStructureResult | null;
   thumbnail: ThumbnailResult | null;
   noise: NoiseResult | null;
   copy_move: CopyMoveResult | null;
