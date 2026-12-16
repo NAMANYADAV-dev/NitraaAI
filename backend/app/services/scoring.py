@@ -114,7 +114,8 @@ class ScoreResult(BaseModel):
     reasons: list[str] = Field(default_factory=list)
 
 
-def _is_evidence(finding: Finding) -> bool:
+def is_evidence(finding: Finding) -> bool:
+    """Does this finding count toward the score? (Not INFO, not a privacy note.)"""
     return finding.severity != Severity.INFO and not finding.title.startswith(NOT_EVIDENCE)
 
 
@@ -157,7 +158,7 @@ def _verdict(findings: list[Finding], raw_score: int) -> tuple[Verdict, list[Fin
 
 def score_findings(findings: list[Finding]) -> ScoreResult:
     """Turn every tool's findings into one risk score and one verdict."""
-    evidence = [f for f in findings if _is_evidence(f)]
+    evidence = [f for f in findings if is_evidence(f)]
 
     raw_score = round(100 * (1 - math.exp(-_points(evidence) / CURVE)))
     verdict, deciding = _verdict(evidence, raw_score)
