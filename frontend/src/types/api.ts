@@ -9,6 +9,8 @@
  *       Verdict        <->  backend/app/schemas/analysis.py  (Verdict)
  *       FileInfo       <->  backend/app/schemas/analysis.py  (FileInfo)
  *       AnalysisResult <->  backend/app/schemas/analysis.py  (AnalysisResult)
+ *       SectionScore   <->  backend/app/services/sections.py (SectionScore)
+ *       ScoreBreakdown <->  backend/app/services/combiner.py (CombinedScore)
  *
  * WHY IT IS USEFUL:
  *   Types exist only while we write code (they vanish in the browser).
@@ -1059,9 +1061,53 @@ export interface AnalysisResult {
   /** The 1-3 finding titles that decided the verdict, strongest first.
    *  Empty for "authentic". */
   verdict_reasons: string[];
+  /** Section scores + confidence (score engine). Optional: older servers lack it. */
+  score_breakdown?: ScoreBreakdown | null;
   /** ISO date-time text in UTC, e.g. "2026-12-02T16:38:03.774446Z".
    *  It arrives as text; use `new Date(result.analyzed_at)` to get a Date. */
   analyzed_at: string;
+}
+
+/** One Σ section of the score engine (Layer 1, sections.py). */
+export interface SectionScore {
+  /** "file_metadata" | "location" | "provenance" | "edits" | "hidden_data"
+   *  | "steganography" | "lookups" | "other" */
+  id: string;
+  /** Shown to people, e.g. "Edit detection". */
+  name: string;
+  /** 0-100: how worried this section alone is. */
+  score: number;
+  points: number;
+  /** Share of the section's built tools that ran (0-1); null = unknown. */
+  coverage: number | null;
+  tools_ran: string[];
+  /** Tools built in this section. 0 = none built yet (e.g. "lookups"). */
+  tools_total: number;
+  evidence_count: number;
+  /** Its strongest findings, at most 3. */
+  reasons: string[];
+}
+
+export type ConfidenceLevel = "high" | "medium" | "low";
+
+/** How the score was made, and how far to trust it (combiner.py).
+ *  The confidence never changes the verdict. */
+export interface ScoreBreakdown {
+  sections: SectionScore[];
+  /** Section id -> weight. All 1.0 until tuned on labelled images. */
+  weights: Record<string, number>;
+  points: number;
+  score: number;
+  /** 0-1: how much this file lets the tools see. */
+  reliability: number;
+  /** Why reliability went down, in plain words. */
+  reliability_notes: string[];
+  /** 0-1 share of tools that ran; null = unknown. */
+  coverage: number | null;
+  /** 0-1: do the sections point the same way? */
+  agreement: number;
+  confidence: number;
+  confidence_level: ConfidenceLevel;
 }
 
 /** Error body FastAPI sends for 400 / 413 / 415 / 429 responses. */
