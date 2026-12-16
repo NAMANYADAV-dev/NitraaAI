@@ -121,6 +121,7 @@ class StegoStructureResult(BaseModel):
     image_end: int | None = None        # where the image's end marker ends (None = not found)
     bytes_after_end: int = 0
     gap_bytes: int = 0                  # JPEG: bytes between segments
+    gap_ranges: list[tuple[int, int]] = Field(default_factory=list)   # where they are (start, end)
     bad_crc: list[str] = Field(default_factory=list)
     unknown_blocks: list[str] = Field(default_factory=list)
     carved: list[CarvedFile] = Field(default_factory=list)
@@ -279,6 +280,7 @@ def analyze_stego_structure(data: bytes) -> StegoStructureResult:
         elif data.startswith(b"\xff\xd8"):
             result.file_type = "JPEG"
             image, gaps = walk_jpeg(data, result)
+            result.gap_ranges = gaps
         else:
             return result                             # other formats: not walked
     except (struct.error, IndexError):

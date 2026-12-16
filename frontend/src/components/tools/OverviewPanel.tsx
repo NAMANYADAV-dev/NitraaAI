@@ -106,6 +106,11 @@ function quietSummary(id: TabId, r: AnalysisResult): string {
     case "strings":
       return `${r.strings?.total_found ?? 0} text strings found`;
     case "stego":
+      // A JPEG: the Frequency engine tests its stored numbers instead.
+      if (!r.stego?.applicable && r.stego_frequency?.applicable)
+        return r.stego_frequency.jsteg_share > 0
+          ? `JPEG numbers evened out in ${Math.round(r.stego_frequency.jsteg_share * 100)}%`
+          : "JPEG numbers look normal";
       return !r.stego?.applicable
         ? "Not checked"
         : r.stego.findings[0]?.severity === "info"

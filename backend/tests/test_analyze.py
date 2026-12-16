@@ -409,7 +409,10 @@ def test_pixel_engine_reads_a_hidden_message(client):
     titles = {f["title"]: f["severity"] for f in body["findings"]}
     assert titles["A hidden text message is in the lowest pixel bits"] == "medium"
     steg = {s["id"]: s for s in body["score_breakdown"]["sections"]}["steganography"]
-    assert steg["tools_ran"] == ["stego", "stego-pixel", "stego-statistical", "stego-structure", "stego-frequency"]
+    assert steg["tools_ran"] == [
+        "stego", "stego-pixel", "stego-statistical", "stego-structure", "stego-frequency", "stego-payload",
+    ]
+    assert body["stego_payload"]["pieces"][0]["kind"] == "text"     # the message, described
     assert body["stego_frequency"]["applicable"] is False      # a PNG: JPEG numbers only
     assert body["stego_structure"]["file_type"] == "PNG"
     # The Statistical engine is a second opinion: INFO only.

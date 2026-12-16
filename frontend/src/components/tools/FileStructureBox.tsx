@@ -6,6 +6,8 @@
  *   1. Files found by carving (a ZIP, EXE ... starting inside the image data,
  *      between blocks or after the end), and the engine's other warnings
  *      (wrong PNG checksum, bytes between JPEG blocks, big unknown chunk).
+ *   1b. What each hidden piece IS (steganography engine 5, Payload): its
+ *      kind, size, where it sits and its entropy, with a text preview.
  *   2. Every PNG chunk / JPEG segment in file order, as a compact row of
  *      chips: its type, what it is, its size. Unknown blocks are marked, a
  *      wrong checksum is red. Long files show the first MAX_CHIPS blocks.
@@ -23,8 +25,10 @@ const MAX_CHIPS = 60;
 export default function FileStructureBox({ result }: { result: AnalysisResult }) {
   const structure = result.stego_structure;
   if (!structure?.applicable) return null;
+  const pieces = result.stego_payload?.pieces ?? [];
+  const payloadAlarm = result.stego_payload?.findings.find((f) => f.severity !== "info");
 
-  const warnings = structure.findings.filter((f) => f.severity !== "info");
+  const warnings = [...structure.findings.filter((f) => f.severity !== "info"), ...(payloadAlarm ? [payloadAlarm] : [])];
   // Long runs of the same block (a PNG's many IDAT chunks) are shown once, with a count.
   const runs: { kind: string; name: string; size: number; count: number; known: boolean; crcOk: boolean }[] = [];
   for (const block of structure.blocks) {
@@ -66,6 +70,37 @@ export default function FileStructureBox({ result }: { result: AnalysisResult })
             </li>
           ))}
         </ul>
+      )}
+
+      {pieces.length > 0 && (
+        <>
+          <h4 className="mt-4 text-sm font-semibold text-ink">What the hidden data is</h4>
+          <p className="text-xs text-muted">
+            Entropy runs from 0 to 8 bits per byte: text is about 4–5, encrypted or compressed data close to 8.
+          </p>
+          <ul className="mt-2 divide-y divide-line rounded-md border border-line text-sm">
+            {pieces.map((piece, i) => (
+              <li key={i} className="px-4 py-2.5">
+                <p className="flex flex-wrap justify-between gap-x-4">
+                  <span className="font-semibold text-ink">{piece.kind}</span>
+                  <span className="text-xs text-muted">
+                    {formatBytes(piece.size)} · entropy {piece.entropy.toFixed(1)}
+                  </span>
+                </p>
+                <p className="text-xs text-muted">
+                  {piece.source}
+                  {piece.offset !== null ? ` · byte ${piece.offset.toLocaleString()}` : ""}
+                </p>
+                {/* Untrusted text from the file: React shows it as plain text, never as HTML. */}
+                {piece.preview && (
+                  <p className="mt-1 rounded-sm bg-paper px-2 py-1 font-mono text-xs text-ink [overflow-wrap:anywhere]">
+                    {piece.preview}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       <ol className="mt-3 flex flex-wrap gap-1.5" aria-label={`${structure.blocks.length} blocks in file order`}>

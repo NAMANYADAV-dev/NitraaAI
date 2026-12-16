@@ -896,6 +896,29 @@ export interface StegoFrequencyResult {
   findings: Finding[];
 }
 
+/** One hidden piece and what it is (stego_payload.py). */
+export interface PayloadPiece {
+  /** "after the end", "between JPEG blocks", "carved file (...)", "unknown PNG chunk", "lowest pixel bits (...)" */
+  source: string;
+  /** Byte position in the file; null for pixel bits. */
+  offset: number | null;
+  size: number;
+  /** A file type, "program code", "text", "encrypted or compressed data", "padding" or "binary data". */
+  kind: string;
+  /** Bits per byte, 0-8. */
+  entropy: number;
+  printable: number;
+  code: string | null;
+  /** Untrusted text from the file: shown as plain text only. */
+  preview: string;
+}
+
+/** Steganography engine 5, Payload <-> backend/app/services/forensics/stego_payload.py. */
+export interface StegoPayloadResult {
+  pieces: PayloadPiece[];
+  findings: Finding[];
+}
+
 /** Phase 2 hidden-pixels tool <-> backend/app/services/forensics/hidden_pixels.py. */
 export interface HiddenPixelsResult {
   /** false for JPEG and other images without an alpha channel. */
@@ -1151,6 +1174,8 @@ export interface AnalysisResult {
   stego_structure?: StegoStructureResult | null;
   /** Steganography engine 4 (Frequency). Optional: older servers lack it. */
   stego_frequency?: StegoFrequencyResult | null;
+  /** Steganography engine 5 (Payload). Optional: older servers lack it. */
+  stego_payload?: StegoPayloadResult | null;
   thumbnail: ThumbnailResult | null;
   noise: NoiseResult | null;
   copy_move: CopyMoveResult | null;

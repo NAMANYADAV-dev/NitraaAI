@@ -17,7 +17,7 @@ WHAT IT DOES:
                         histogram, gradient, PCA (+ planned CFA ...)
         hidden_data     Strings (with payload scan + trailer), hidden pixels
         steganography   stego, stego-pixel, stego-statistical, stego-structure,
-                        stego-frequency (+ the other planned stego engines)
+                        stego-frequency, stego-payload (+ planned stego-metadata)
         lookups         planned: VirusTotal, in-app reverse search
     plus "other" for a tool no section knows yet, so its evidence is never
     lost; it appears only when it has findings.
@@ -65,7 +65,7 @@ SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
     )),
     "hidden_data": ("Hidden data", ("strings", "hidden-pixels")),
     "steganography": ("Steganography", (
-        "stego", "stego-pixel", "stego-statistical", "stego-structure", "stego-frequency",
+        "stego", "stego-pixel", "stego-statistical", "stego-structure", "stego-frequency", "stego-payload",
     )),
     "lookups": ("Lookups", ()),
 }
@@ -79,7 +79,6 @@ PLANNED_TOOLS: dict[str, str] = {
     "cfa": "edits",
     "splicing": "edits",
     "stego-metadata": "steganography",
-    "stego-payload": "steganography",
     "virustotal": "lookups",
     "reverse-search": "lookups",
 }

@@ -51,6 +51,7 @@ from app.services.forensics.stego_pixel import StegoPixelResult
 from app.services.forensics.stego_stats import StegoStatsResult
 from app.services.forensics.stego_structure import StegoStructureResult
 from app.services.forensics.stego_frequency import StegoFrequencyResult
+from app.services.forensics.stego_payload import StegoPayloadResult
 from app.services.security.c2pa_check import C2paResult
 from app.services.forensics.strings import StringsResult
 from app.services.forensics.thumbnail import ThumbnailResult
@@ -139,6 +140,9 @@ class AnalysisResult(BaseModel):
     # Steganography engine 4 (Frequency): JPEG only. JSteg chi-square on the
     # stored DCT numbers; the F5 estimate is shown, never scored.
     stego_frequency: StegoFrequencyResult | None = None
+    # Steganography engine 5 (Payload): WHAT each hidden piece the other
+    # engines found is (file type, code, text, encrypted, entropy).
+    stego_payload: StegoPayloadResult | None = None
 
     # Phase 3: does the small preview stored in EXIF match the picture?
     thumbnail: ThumbnailResult | None = None
