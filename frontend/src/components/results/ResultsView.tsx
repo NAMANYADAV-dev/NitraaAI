@@ -96,6 +96,8 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
   const [magnifier, setMagnifier] = useState<MagnifierSettings>(DEFAULT_MAGNIFIER);
   // The Colours tab's current view (made in the browser by ColoursPanel).
   const [colourView, setColourView] = useState<StageCompare | null>(null);
+  // The Hidden bits tab's viewer filter (made in the browser by StegoFiltersBox).
+  const [stegoView, setStegoView] = useState<StageCompare | null>(null);
   // The Compare tab: the uploaded file, the answer and what to show above.
   const uploadedFile = useAnalysisStore((s) => s.file);
   const [comparison, setComparison] = useState<CompareResult | null>(null);
@@ -223,14 +225,15 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
       thumb?.image && thumb.aspect_matches && !thumb.letterboxed
         ? { src: thumb.image, label: "Preview", alt: "The preview stored inside the photo, enlarged" }
         : null,
-    // The lowest bit of the first colour, wiped against the photo.
-    stego: result.stego?.planes[0]
+    // The chosen viewer filter; until it is ready, the server's lowest bit
+    // of the first colour, wiped against the photo.
+    stego: stegoView ?? (result.stego?.planes[0]
       ? {
           src: result.stego.planes[0].image,
           label: "Lowest bit",
           alt: `${result.stego.planes[0].channel} bit 0 of every pixel: white = 1, black = 0`,
         }
-      : null,
+      : null),
     colours: colourView,
     compare: !comparison?.second_image
       ? null
@@ -288,7 +291,7 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
     pca: <PcaPanel result={result} chosen={pcaComponent?.number ?? 2} onChoose={setPcaChoice} />,
     strings: <StringsPanel result={result} />,
     hidden: <HiddenPixelsPanel result={result} />,
-    stego: <StegoPanel result={result} />,
+    stego: <StegoPanel result={result} file={uploadedFile} onCompare={setStegoView} />,
     hashes: <HashesPanel result={result} />,
   }[active];
 

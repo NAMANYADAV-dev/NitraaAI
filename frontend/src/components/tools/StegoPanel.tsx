@@ -12,6 +12,8 @@
  *      each way that gave a file or text, with its first characters.
  *   2. The bit planes: bit 0 (lowest) and bit 1 of each colour, side by
  *      side, drawn pixel-sharp. Drawn for every image, JPEG too.
+ *   2b. Viewer filters (StegoFiltersBox): any bit plane, XOR of two planes,
+ *      random colours, made in the browser and shown in the image above.
  *   3. The two numbers: the RS estimate and the chi-square "written from
  *      the top" share, per colour. Then the Statistical engine's second
  *      opinion (SPA, RS + SPA mix, ±1 test), shown only, never scored.
@@ -23,7 +25,9 @@
 import { SEVERITY } from "@/lib/severity";
 import type { AnalysisResult, ChannelStego, Finding, PixelHit } from "@/types/api";
 
+import type { StageCompare } from "./ColoursPanel";
 import { HowToRead, NotApplicable, Stat, ToolPanel } from "./PanelParts";
+import StegoFiltersBox from "./StegoFiltersBox";
 
 const INTRO =
   "Every colour value is a number from 0 to 255, stored as 8 bits. Changing the lowest bit changes the colour by 1, which no eye can see, so steganography tools hide text or files there. This check looks at those bits.";
@@ -91,7 +95,17 @@ function SliceChart({ channel }: { channel: ChannelStego }) {
   );
 }
 
-export default function StegoPanel({ result }: { result: AnalysisResult }) {
+export default function StegoPanel({
+  result,
+  file,
+  onCompare,
+}: {
+  result: AnalysisResult;
+  /** The uploaded file, for the viewer filters (its exact pixels). */
+  file: File | null;
+  /** Shows a viewer filter in the image area above. */
+  onCompare: (compare: StageCompare | null) => void;
+}) {
   const stego = result.stego;
 
   if (!stego || stego.planes.length === 0) {
@@ -218,6 +232,9 @@ export default function StegoPanel({ result }: { result: AnalysisResult }) {
           </div>
         ))}
       </div>
+
+      {/* ---- 2b. Viewer filters (StegSolve-style, in the browser) ---- */}
+      <StegoFiltersBox file={file} onCompare={onCompare} />
 
       {stego.applicable && (
         <>
