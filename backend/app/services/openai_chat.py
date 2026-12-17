@@ -32,6 +32,7 @@ from typing import Any, NamedTuple
 import httpx
 
 from app.core.config import get_settings
+from app.core.user_keys import choose
 
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 REASONING_EFFORT = "low"            # accepted by the gpt-5 and gpt-5.x families
@@ -41,19 +42,22 @@ SOURCE = "OpenAI"
 class OpenAISetup(NamedTuple):
     key: str
     model: str
+    # "visitor" = the visitor's own key (Settings panel), "site" = .env.
+    owner: str = "site"
 
 
 def setup() -> OpenAISetup | None:
-    """(key, model) when OpenAI should be used, else None: no key, no model,
-    AI switched off, or a model name with odd characters."""
+    """(key, model, owner) when OpenAI should be used, else None: no key, no
+    model, AI switched off, or a model name with odd characters. The key is
+    the visitor's own when they sent one (core/user_keys.py), else the site's."""
     settings = get_settings()
-    key = settings.openai_api_key.get_secret_value().strip()
+    chosen = choose("openai", settings.openai_api_key.get_secret_value())
     model = settings.openai_model.strip()
-    if not settings.place_detection_enabled or not key or not model:
+    if not settings.place_detection_enabled or chosen is None or not model:
         return None
-    if not re.fullmatch(r"[A-Za-z0-9._:-]+", model) or not key.isprintable():
+    if not re.fullmatch(r"[A-Za-z0-9._:-]+", model) or not chosen.key.isprintable():
         return None
-    return OpenAISetup(key, model)
+    return OpenAISetup(chosen.key, model, chosen.owner)
 
 
 def request_body(

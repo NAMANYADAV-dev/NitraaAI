@@ -21,6 +21,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ApiRequestError, checkOnVirusTotal, isVirusTotalAvailable } from "@/lib/api-client";
+import { onKeysChange } from "@/lib/user-keys";
 import type { VirusTotalResult } from "@/types/api";
 
 type State =
@@ -46,11 +47,17 @@ export default function VirusTotalCheck({ sha256 }: { sha256: string }) {
   const [available, setAvailable] = useState<boolean | null>(null);
   const [state, setState] = useState<State>({ kind: "idle" });
 
+  // Asked on opening and again whenever the saved keys change (the visitor's
+  // own VirusTotal key from Settings also makes the button work).
+  const [keysVersion, setKeysVersion] = useState(0);
+  useEffect(() => onKeysChange(() => setKeysVersion((n) => n + 1)), []);
   useEffect(() => {
     const controller = new AbortController();
-    isVirusTotalAvailable(controller.signal).then(setAvailable);
+    isVirusTotalAvailable(controller.signal).then((yes) => {
+      if (!controller.signal.aborted) setAvailable(yes);
+    });
     return () => controller.abort();
-  }, []);
+  }, [keysVersion]);
 
   const run = async () => {
     setState({ kind: "loading" });
@@ -80,8 +87,9 @@ export default function VirusTotalCheck({ sha256 }: { sha256: string }) {
 
       {available === false ? (
         <p className="mt-4 rounded-md border border-dashed border-line px-4 py-3 text-sm text-muted">
-          <span className="font-semibold text-ink">Not set up on this server.</span> The site owner can turn it on with
-          a free VirusTotal API key in <code>backend/.env</code> (<code>VIRUSTOTAL_API_KEY</code>).
+          <span className="font-semibold text-ink">Not set up on this server.</span> You can use your own free
+          VirusTotal key: open Settings (the gear at the top right). The site owner can also set one in{" "}
+          <code>backend/.env</code> (<code>VIRUSTOTAL_API_KEY</code>).
         </p>
       ) : (
         <button

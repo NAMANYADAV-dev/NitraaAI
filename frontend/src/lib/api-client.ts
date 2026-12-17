@@ -20,6 +20,7 @@
  */
 
 import type { AnalysisResult, ApiError, CompareResult, PlaceGuess, PlacePhotos, PlaceSummary, VirusTotalResult } from "@/types/api";
+import { HEADER, keyHeaders, type KeyProvider } from "@/lib/user-keys";
 
 /**
  * Backend address. Read from the environment setting NEXT_PUBLIC_API_URL
@@ -106,6 +107,8 @@ export async function analyzeImage(file: File, signal?: AbortSignal): Promise<An
       response = await fetch(`${API_URL}/api/analyze`, {
         method: "POST",
         body: form,
+        // The visitor's own Gemini key, if saved (phone jobs; lib/user-keys.ts).
+        headers: keyHeaders(["gemini"]),
         signal: stop.signal,
       });
     } catch (err) {
@@ -147,7 +150,7 @@ export type PlaceGuessProvider = "openai" | "gemini";
 
 export async function placeGuessProvider(signal?: AbortSignal): Promise<PlaceGuessProvider | null> {
   try {
-    const response = await fetch(`${API_URL}/api/place-guess/available`, { signal });
+    const response = await fetch(`${API_URL}/api/place-guess/available`, { signal, headers: keyHeaders(["openai"]) });
     if (!response.ok) return null;
     const body = (await response.json()) as { available?: unknown; provider?: unknown };
     if (body.available !== true) return null;
@@ -176,7 +179,12 @@ export async function askWhereThisIs(file: File, ocrLines: string[], signal?: Ab
 
   let response: Response;
   try {
-    response = await fetch(`${API_URL}/api/place-guess`, { method: "POST", body: form, signal });
+    response = await fetch(`${API_URL}/api/place-guess`, {
+      method: "POST",
+      body: form,
+      signal,
+      headers: keyHeaders(["openai"]),
+    });
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
     throw new ApiRequestError("Could not reach the analysis server. Check that it is running and try again.");
@@ -203,7 +211,7 @@ export async function askWhereThisIs(file: File, ocrLines: string[], signal?: Ab
  */
 export async function isVirusTotalAvailable(signal?: AbortSignal): Promise<boolean> {
   try {
-    const response = await fetch(`${API_URL}/api/virustotal/available`, { signal });
+    const response = await fetch(`${API_URL}/api/virustotal/available`, { signal, headers: keyHeaders(["virustotal"]) });
     if (!response.ok) return false;
     const body = (await response.json()) as { available?: unknown };
     return body.available === true;
@@ -226,7 +234,7 @@ export async function checkOnVirusTotal(sha256: string, signal?: AbortSignal): P
   try {
     response = await fetch(`${API_URL}/api/virustotal`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...keyHeaders(["virustotal"]) },
       body: JSON.stringify({ sha256 }),
       signal,
     });
@@ -246,6 +254,45 @@ export async function checkOnVirusTotal(sha256: string, signal?: AbortSignal): P
     throw new ApiRequestError(await readErrorMessage(response), response.status);
   }
   return (await response.json()) as VirusTotalResult;
+}
+
+/** The answer of the Settings panel's "Test key" button. */
+export interface KeyTestResult {
+  provider: KeyProvider;
+  status: "ok" | "refused" | "limit" | "unavailable" | "missing";
+  message: string;
+}
+
+/**
+ * Test ONE key the visitor typed (POST /api/keys/test). The key goes in its
+ * header (never in the URL or body); the server tests only this key, never
+ * its own, and keeps nothing.
+ */
+export async function testKey(provider: KeyProvider, key: string, signal?: AbortSignal): Promise<KeyTestResult> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/keys/test`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", [HEADER[provider]]: key.trim() },
+      body: JSON.stringify({ provider }),
+      signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw new ApiRequestError("Could not reach the analysis server. Check that it is running and try again.");
+  }
+  if (!response.ok) {
+    if (response.status === 429) {
+      try {
+        const body = (await response.json()) as Partial<ApiError>;
+        if (typeof body.detail === "string") throw new ApiRequestError(body.detail, 429);
+      } catch (err) {
+        if (err instanceof ApiRequestError) throw err;
+      }
+    }
+    throw new ApiRequestError(await readErrorMessage(response), response.status);
+  }
+  return (await response.json()) as KeyTestResult;
 }
 
 /**

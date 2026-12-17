@@ -50,6 +50,7 @@ from app.core.client_ip import client_key
 from app.core.config import get_settings
 from app.core.file_validation import read_upload, validate_image
 from app.core.rate_limit import RateLimiter
+from app.core.user_keys import visitor_key
 from app.services.location import gemini
 from app.services.location.gemini import PlaceGuess
 
@@ -101,8 +102,9 @@ async def place_guess(
     # Step 4: this route's own limits (the free Gemini quota).
     _check_limit(visitor_limiter, request,
                  "You asked the AI many times in a short while. Please wait a minute and try again.")
-    _check_limit(site_limiter, request,
-                 "The AI place guess has reached today's limit for this site. Please try again tomorrow.")
+    if not visitor_key("openai"):          # the visitor's own key does not use the site's daily budget
+        _check_limit(site_limiter, request,
+                     "The AI place guess has reached today's limit for this site. Please try again tomorrow.")
 
     # Step 5: the guess. Never raises; Google's problems come back as its status.
     return await gemini.guess_place(data, ocr_text.splitlines())

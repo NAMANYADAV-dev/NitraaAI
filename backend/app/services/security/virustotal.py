@@ -45,6 +45,7 @@ import httpx
 from pydantic import BaseModel
 
 from app.core.config import get_settings
+from app.core.user_keys import KeyChoice, choose
 
 API_URL = "https://www.virustotal.com/api/v3/files/{sha256}"
 REPORT_URL = "https://www.virustotal.com/gui/file/{sha256}"
@@ -79,9 +80,13 @@ class VirusTotalResult(BaseModel):
 
 
 def is_available() -> bool:
-    """A key is set and the check is switched on. Says nothing about the key."""
-    settings = get_settings()
-    return settings.virustotal_enabled and bool(settings.virustotal_api_key.get_secret_value().strip())
+    """A key (the visitor's own or the site's) is there and the check is
+    switched on. Says nothing about whether the key works."""
+    return get_settings().virustotal_enabled and _key() is not None
+
+
+def _key() -> KeyChoice | None:
+    return choose("virustotal", get_settings().virustotal_api_key.get_secret_value())
 
 
 def is_sha256(value: str) -> bool:
@@ -174,7 +179,10 @@ async def lookup(sha256: str) -> VirusTotalResult:
     if kept:
         return kept
 
-    key = get_settings().virustotal_api_key.get_secret_value().strip()
+    chosen = _key()
+    if chosen is None:                         # is_available() said yes, so only in a race
+        return _status(sha256, "disabled", "The VirusTotal check is not set up on this server.")
+    key = chosen.key
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT_S, follow_redirects=False, transport=_transport) as client:
             response = await client.get(API_URL.format(sha256=sha256),
@@ -192,8 +200,12 @@ async def lookup(sha256: str) -> VirusTotalResult:
                          "VirusTotal has never seen this exact file. That is normal for a personal photo: it "
                          "only means nobody uploaded it there, not that it is safe or unsafe.")
     elif response.status_code in (401, 403):
+        if chosen.is_visitor:
+            return _status(sha256, "bad_key", "VirusTotal refused your own key. Check it in Settings.")
         return _status(sha256, "bad_key", "VirusTotal refused this server's key. The site owner needs to check it.")
     elif response.status_code == 429:
+        if chosen.is_visitor:
+            return _status(sha256, "limit", "Your own VirusTotal key has used up its limit. Please try again later.")
         return _status(sha256, "limit", "VirusTotal's free limit for this site is used up. Please try again later.")
     else:
         return _status(sha256, "unavailable", "VirusTotal is not answering properly. Please try again later.")

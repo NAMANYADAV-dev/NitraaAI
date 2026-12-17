@@ -76,6 +76,7 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
+from app.core.user_keys import choose
 from app.services import openai_chat
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta"
@@ -347,13 +348,13 @@ def _setup() -> tuple[str, str] | None:
     """(key, model) when place detection may run, else None: switched off,
     no key, no model, or a model name that is not safe in a URL path."""
     settings = get_settings()
-    key = settings.gemini_api_key.get_secret_value().strip()
+    chosen = choose("gemini", settings.gemini_api_key.get_secret_value())   # the visitor's own key first
     model = settings.gemini_model.strip()
-    if not settings.place_detection_enabled or not key or not model:
+    if not settings.place_detection_enabled or chosen is None or not model:
         return None
     if not re.fullmatch(r"[A-Za-z0-9._-]+", model):
         return None
-    return key, model
+    return chosen.key, model
 
 
 def provider() -> Literal["openai", "gemini"] | None:
@@ -411,6 +412,12 @@ async def guess_place(data: bytes, ocr_texts: list[str] | None = None,
         return PlaceGuess(status="unavailable", reason="The AI did not answer in time.", model=model, **sent)
 
     # The AI service's error texts are never passed on: they could echo what we sent.
+    if openai.owner == "visitor" and response.status_code in (401, 403):
+        return PlaceGuess(status="unavailable", reason="OpenAI refused your own key. Check it in Settings.",
+                          model=model, **sent)
+    if openai.owner == "visitor" and response.status_code == 429:
+        return PlaceGuess(status="busy", reason="Your own OpenAI key has reached its limit or has no credit left.",
+                          model=model, **sent)
     if response.status_code == 429:
         return PlaceGuess(status="busy", reason="The AI is busy right now. Try again later.", model=model, **sent)
     if response.status_code != 200:                      # 400 bad request/key, 403, 404 model, 5xx

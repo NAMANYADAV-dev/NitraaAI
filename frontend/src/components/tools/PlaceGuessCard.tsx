@@ -39,6 +39,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { ApiRequestError, askWhereThisIs, placeGuessProvider, type PlaceGuessProvider } from "@/lib/api-client";
+import { onKeysChange } from "@/lib/user-keys";
 import { useAnalysisStore } from "@/store/analysis-store";
 
 import PlacePhotos from "./PlacePhotos";
@@ -129,16 +130,20 @@ export default function PlaceGuessCard({ result, hasGpsMap, onGuess }: PlaceGues
 
   const ocrLines = result.ocr?.status === "found" ? result.ocr.lines.map((line) => line.text) : [];
 
-  // Is the feature set up on this server? Asked once; any problem = hidden.
+  // Is the feature set up (the site's key, or the visitor's own from
+  // Settings)? Asked on opening and again whenever the saved keys change;
+  // any problem = hidden. A guess on screen (or on its way) is left alone.
+  const [keysVersion, setKeysVersion] = useState(0);
+  useEffect(() => onKeysChange(() => setKeysVersion((n) => n + 1)), []);
   useEffect(() => {
     const check = new AbortController();
     placeGuessProvider(check.signal).then((which) => {
       if (check.signal.aborted) return;
       if (which) setProvider(which);
-      setStep(which ? "idle" : "off");
+      setStep((now) => (now === "checking" || now === "idle" || now === "off" ? (which ? "idle" : "off") : now));
     });
     return () => check.abort();
-  }, []);
+  }, [keysVersion]);
 
   // Leaving the tab (or a new analysis) cancels a guess still on its way.
   useEffect(() => () => request.current?.abort(), []);
