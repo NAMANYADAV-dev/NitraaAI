@@ -157,11 +157,11 @@
 <body>
 <header>
   <h1>Netra<span>AI</span> — how the engine works</h1>
-  <p class="sub">Every arrow is a real connection: what one part sends to the next. <b>Gold ★ boxes are the key parts</b>: the ones that decide the verdict most. Blue Σ boxes are the new score engine:
+  <p class="sub">Every arrow is a real connection: what one part sends to the next. <b>Gold ★ boxes are the key parts</b>: the ones that decide the verdict most. Blue Σ boxes are the score engine (built):
      each section scores itself, the Score combiner mixes them, then the Risk score engine gives the verdict.
      Orange arrows carry each section's full data into the <b>All section data</b> hub, which feeds the PDF, JSON, explainable findings and chain of custody.
      Coloured numbered dots on the Σ boxes show which <b>score maths</b> each one uses (list in the lower-right box).
-     <b>Build order: the score engine first</b>, then Phases 7, 8 and 9, so every new tool plugs straight into its Σ section. The new <b>Steganography</b> box has six engines; the tools already built in Hidden data feed them instead of being built again. Every tool also reads the
+     <b>Built so far:</b> the score engine, all six <b>Steganography</b> engines (the tools already built in Hidden data feed them) and the stego viewer filters. <b>Next:</b> Phases 7, 8 and 9, starting with the forensic heatmap; every new tool plugs straight into its Σ section. Every tool also reads the
      trusted bytes from the security gate; the arrows between tools show the extra data they pass on.
      <b>Hover or click any box</b> to see only its connections.</p>
   <div class="toolbar">
@@ -180,10 +180,9 @@
       <span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#5b4bc4" stroke-width="2" stroke-dasharray="6 4"/></svg>Phase 7</span>
       <span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#b5367a" stroke-width="2" stroke-dasharray="6 4"/></svg>Phase 8</span>
       <span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#9a5b00" stroke-width="2" stroke-dasharray="6 4"/></svg>Phase 9</span>
-      <span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#0e7490" stroke-width="2" stroke-dasharray="6 4"/></svg>Steganography upgrade</span>
       <span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#d97706" stroke-width="2" stroke-dasharray="2 4"/></svg>AI estimate (never scored)</span>
       <span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#46546e" stroke-width="2"/></svg>Outside service</span>
-      <span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#2563eb" stroke-width="2.4"/></svg>New score engine (Σ)</span>
+      <span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#2563eb" stroke-width="2.4"/></svg>Score engine (Σ)</span>
       <span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#e4572e" stroke-width="2.4"/></svg>Section data → reports (new)</span>
     </div>
   </div>
@@ -199,7 +198,7 @@
 <script>
 /* =====================================================================
    DATA
-   s (status): built | p7 | p8 | p9 | ext | score (new two-layer score engine, planned)
+   s (status): built | p7 | p8 | p9 | ext | stg (stego, planned part) | score (score engine, built)
    span: true  = the box fills the whole row (the blue section scores)
    k (kind):   measure (can change the verdict) | view (picture only) |
                info (describes, never scores) | ai (AI estimate, never
@@ -225,12 +224,12 @@ const GROUPS = [
     { id: "metadata", key: "The source of most findings (editing software, dates, camera) and the input for device facts, C2PA, GPS and the timeline.", n: "Metadata", s: "built", k: "measure", f: "forensics/metadata.py · xmp.py · maker_notes.py · iptc_icc.py · jpeg_comment.py · composite.py", d: "EXIF, XMP (with edit history), MakerNotes, IPTC, ICC, JPEG comment: camera, software, dates, GPS." },
     { id: "jpegq", n: "JPEG quality", s: "built", k: "measure", f: "forensics/jpeg_quality.py", d: "Last save quality from the quantization tables." },
     { id: "preview", n: "HEIC/TIFF preview", s: "built", k: "info", f: "core/heif.py", d: "A JPEG copy the browser can show, for HEIC and TIFF uploads." },
-    { id: "sc_facts", fx: [1, 5], n: "Σ File & metadata", s: "score", k: "measure", span: true, f: "planned · score engine layer 1", d: "Layer 1. Collects the findings of Digest and Metadata (fake extension, editing software, missing or odd tags) and the evidence timeline's impossible date orders. Gives a 0-100 section score + coverage (how many of its checks could run)." },
+    { id: "sc_facts", fx: [1, 5], n: "Σ File & metadata", s: "score", k: "measure", span: true, f: "services/sections.py · score engine layer 1", d: "Layer 1 (built). Collects the findings of Digest, Metadata and JPEG quality (fake extension, editing software, missing or odd tags) into a 0-100 section score + coverage (how many of its checks ran). Planned: the evidence timeline's impossible date orders." },
   ]},
   { id: "g_loc", title: "Location", x: 440, y: 300, w: 190, cols: 1, nodes: [
     { id: "gps", n: "GPS from EXIF", s: "built", k: "measure", f: "location/exif_gps.py", d: "Position for the map and the GPS-clock vs camera-clock check." },
     { id: "ocr", n: "OCR (Tesseract)", s: "built", k: "info", f: "location/ocr.py", d: "Text in the photo (English, Hindi, Punjabi), read on our own server." },
-    { id: "sc_loc", fx: [1, 5], n: "Σ Location score", s: "score", k: "measure", span: true, f: "planned · score engine layer 1", d: "Layer 1. GPS clock vs camera clock today; planned: GPS time zone vs EXIF OffsetTime (timezonefinder) and 'GPS in the sea' / country mismatch (Shapely + Natural Earth). OCR is a clue only and adds nothing." },
+    { id: "sc_loc", fx: [1, 5], n: "Σ Location score", s: "score", k: "measure", span: true, f: "services/sections.py · score engine layer 1", d: "Layer 1 (built). GPS clock vs camera clock today. Planned: GPS time zone vs EXIF OffsetTime (timezonefinder) and 'GPS in the sea' / country mismatch (Shapely + Natural Earth). OCR is a clue only and adds nothing." },
   ]},
   { id: "g_extloc", title: "Outside", x: 440, y: 470, w: 190, cols: 1, outside: true, nodes: [
     { id: "nominatim", n: "OSM Nominatim", s: "ext", k: "ext", d: "Turns the position into an address. Gets the position rounded to ~100 m, never the image." },
@@ -239,7 +238,7 @@ const GROUPS = [
   { id: "g_prov", title: "Provenance", x: 680, y: 40, w: 400, cols: 2, nodes: [
     { id: "service", n: "Service traces", s: "built", k: "info", f: "forensics/service_traces.py", d: "Did it pass through WhatsApp, Facebook, Telegram…? INFO only." },
     { id: "c2pa", key: "Signed proof of who made the image and what was done to it: the strongest provenance evidence there is.", n: "C2PA credentials", s: "built", k: "measure", f: "security/c2pa_check.py", d: "Signed Content Credentials, verified locally; never fetches anything." },
-    { id: "sc_prov", fx: [1, 5], n: "Σ Provenance score", s: "score", k: "measure", span: true, f: "planned · score engine layer 1", d: "Layer 1. Content Credentials that no longer match the picture, or that name an AI tool. Service traces are INFO and add nothing here; they feed the combiner's reliability instead." },
+    { id: "sc_prov", fx: [1, 5], n: "Σ Provenance score", s: "score", k: "measure", span: true, f: "services/sections.py · score engine layer 1", d: "Layer 1 (built). Content Credentials that no longer match the picture, or that name an AI tool. Service traces are INFO and add nothing here; they lower the combiner's reliability instead." },
   ]},
   { id: "g_edit", title: "Edit detection", x: 680, y: 163, w: 400, cols: 2, nodes: [
     { id: "ela", n: "ELA", s: "built", k: "measure", f: "forensics/ela.py", d: "Re-save at quality 90; areas that change differently. Hotspots get saffron markers." },
@@ -250,24 +249,24 @@ const GROUPS = [
     { id: "histogram", n: "Histogram", s: "built", k: "measure", f: "forensics/histogram.py", d: "The 'comb' of a brightness/contrast edit; clipping." },
     { id: "gradient", n: "Luminance gradient", s: "built", k: "view", f: "forensics/luminance_gradient.py", d: "Picture of light direction. A view only, never scores." },
     { id: "pca", n: "PCA", s: "built", k: "view", f: "forensics/pca.py", d: "Colour components where a pasted area may stand out. A view only." },
-    { id: "sc_edit", fx: [1, 5], n: "Σ Edit detection score", s: "score", k: "measure", span: true, f: "planned · score engine layer 1", d: "Layer 1. ELA, thumbnail, noise, copy-move, JPEG ghosts, histogram, plus the new measured tools: image quality, CFA and the measured part of the splicing map. Each tool has its own weight (tuned on test images). Gradient and PCA are views and add nothing." },
+    { id: "sc_edit", fx: [1, 5], n: "Σ Edit detection score", s: "score", k: "measure", span: true, f: "services/sections.py · score engine layer 1", d: "Layer 1 (built). ELA, thumbnail, noise, copy-move, JPEG ghosts, histogram. Gradient and PCA are views and add nothing. Planned: image quality, CFA and the measured part of the splicing map; per-tool weights tuned on test images (Phase 8)." },
   ]},
   { id: "g_hidden", title: "Hidden data", x: 680, y: 397, w: 400, cols: 2, nodes: [
     { id: "strings", key: "Finds data hidden after the end of the image (ZIP, code): can decide a 'Malicious' verdict.", n: "Strings", s: "built", k: "measure", f: "forensics/strings.py · trailer.py", d: "Readable text in text blocks and after the end of the image." },
     { id: "payload", key: "Finds PHP / JS / shell code hidden in metadata: the web-shell-in-image attack, 'Malicious' on its own.", n: "Payload scan", s: "built", k: "measure", f: "forensics/payload_scan.py", d: "PHP / JS / shell / base64 hidden in metadata or comments." },
     { id: "hiddenpx", n: "Hidden pixels", s: "built", k: "measure", f: "forensics/hidden_pixels.py", d: "Pictures kept under fully transparent pixels." },
-    { id: "sc_hidden", fx: [1, 5], n: "Σ Hidden data score", s: "score", k: "measure", span: true, f: "planned · score engine layer 1", d: "Layer 1. Strings after the end of the image, payloads (code in metadata), hidden pixels. Steganography now has its own box and score below." },
+    { id: "sc_hidden", fx: [1, 5], n: "Σ Hidden data score", s: "score", k: "measure", span: true, f: "services/sections.py · score engine layer 1", d: "Layer 1 (built). Strings after the end of the image, payloads (code in metadata), hidden pixels. Steganography has its own box and score below." },
   ]},
-  { id: "g_stego", title: "Steganography · 6 engines (upgrade planned)", x: 680, y: 557, w: 400, cols: 2, nodes: [
-    { id: "stego", n: "LSB tests (today)", s: "built", k: "measure", f: "forensics/stego.py", d: "Built today: bit planes, chi-square and RS analysis (lossless files only; JPEG gets bit planes but no test). Not rebuilt: it becomes the base of the Pixel and Statistical engines." },
-    { id: "st_view", n: "Viewer filters", s: "stg", k: "view", f: "planned · canvas, in the browser", d: "StegSolve-style views on the Hidden data tab: every bit plane per channel, XOR of two planes, random colour map, one channel at a time. Ideas from StegSolve; the Java tool itself is not used. A picture to look at; never scores." },
-    { id: "st_meta", n: "Metadata engine", s: "stg", k: "measure", f: "planned · reuses metadata.py · xmp.py · jpeg_comment.py · iptc_icc.py", d: "Looks in every text field (EXIF, XMP, IPTC, JPEG comment, PNG tEXt/zTXt/iTXt) for hidden data: long base64 or hex blocks, high-entropy text, fields far bigger than normal. Our modules already read what ExifTool would, so ExifTool is not needed." },
-    { id: "st_struct", n: "Structure engine", s: "stg", k: "measure", f: "planned · reuses file_structure.py · trailer.py", d: "Walks the file's own structure: PNG chunks (unknown chunks, wrong CRC, data after IEND), JPEG segments (oversize APPn, data after EOI), and binwalk-style signature carving for ZIP / RAR / 7z / PDF / ELF / PE files hidden INSIDE the file. Written in Python: binwalk itself is never run on uploads (its extractor had a remote-code bug, CVE-2022-4510)." },
-    { id: "st_pixel", n: "Pixel engine", s: "stg", k: "measure", f: "planned · NumPy · grows stego.py + hidden_pixels.py", d: "zsteg-style extraction: reads the lowest 1-2 bits in every channel order (R, G, B, A, RGB, BGR...), row and column order, bits MSB- or LSB-first, and keeps any result that starts with a file signature or reads as text. Lossless files only. Our own NumPy code, no Ruby. Extracted bytes go to the Payload engine." },
-    { id: "st_stat", n: "Statistical engine", s: "stg", k: "measure", f: "planned · NumPy · grows stego.py", d: "Today: chi-square and RS. Adds Sample Pairs Analysis (SPA, more accurate than RS), a StegExpose-style mix of the three, and a test for LSB matching (±1 embedding), which chi-square and RS miss. Says 'signs of hidden bits' with an estimated share, never 'a message was found'." },
-    { id: "st_freq", n: "Frequency engine", s: "stg", k: "measure", f: "planned · NumPy · JPEG DCT coefficients", d: "Closes the JPEG gap (today no JPEG test runs). Reads the quantized DCT coefficients and tests for JSteg / OutGuess (chi-square on coefficient pairs) and F5 (calibration: crop 4 px, re-compress, compare the histograms). Signs only, never proof." },
-    { id: "st_payload", key: "Turns extracted bytes into proof: a real file or code pulled out of the image is evidence, not a statistical sign.", n: "Payload engine", s: "stg", k: "measure", f: "planned · reuses payload_scan.py · strings.py", d: "Checks every byte the other engines pull out: file type by magic bytes, entropy (encrypted or compressed?), PHP / JS / shell code, readable text. Steghide data needs its password: an optional 'try my password' box comes later, never password cracking on the server." },
-    { id: "sc_stego", fx: [1, 5], n: "Σ Steganography score", s: "score", k: "measure", span: true, f: "planned · score engine layer 1", d: "Layer 1. Statistical and Frequency signs alone can reach 'Suspicious' at most. Something actually extracted (a file, readable message) counts strongly; extracted code goes to rule ⑥ (Malicious). Viewer filters add nothing." },
+  { id: "g_stego", title: "Steganography · 6 engines", x: 680, y: 557, w: 400, cols: 2, nodes: [
+    { id: "stego", n: "LSB tests", s: "built", k: "measure", f: "forensics/stego.py", d: "Bit planes, chi-square and RS analysis (lossless files only). The base the Pixel and Statistical engines build on." },
+    { id: "st_view", n: "Viewer filters", s: "built", k: "view", f: "lib/stego-filters.ts + tools/StegoFiltersBox.tsx · in the browser", d: "StegSolve-style views on the Hidden bits tab: any bit plane (0-7) of red, green, blue or alpha, XOR of two planes, random colour map with Shuffle. Read from the ORIGINAL file at real size with no colour conversion, so the bits are exact; shown in the image area with the wipe slider and magnifier. Ideas from StegSolve; the Java tool itself is not used. A picture to look at; never scores." },
+    { id: "st_meta", n: "Metadata engine", s: "built", k: "measure", f: "forensics/stego_metadata.py · reuses xmp.py · payload_scan.py", d: "Reads the FULL value of every field in EXIF, XMP, IPTC, JPEG comments and PNG tEXt/zTXt/iTXt. Flags base64 / hex blocks (100+ characters, decoded and named by the Payload engine), random-looking text, text after the zero byte that ends a value, oversize fields and encrypted-looking EXIF binary tags. Known app data (Google depth maps, ImageMagick profiles, Apple plists, padding) is INFO only." },
+    { id: "st_struct", n: "Structure engine", s: "built", k: "measure", f: "forensics/stego_structure.py · reuses trailer.py", d: "Walks the file's own structure: PNG chunks (unknown chunks, wrong CRC) and JPEG segments (bytes between blocks), and binwalk-style carving for ZIP / RAR / 7z / PDF / ELF / PE / gzip files hidden INSIDE the file. Written in Python: binwalk itself is never run on uploads (its extractor had a remote-code bug, CVE-2022-4510)." },
+    { id: "st_pixel", n: "Pixel engine", s: "built", k: "measure", f: "forensics/stego_pixel.py · NumPy", d: "zsteg-style extraction: reads the lowest 1-2 bits in every channel set (R, G, B, A, RGB, BGR...), row and column order, MSB- or LSB-first, and keeps any result that starts with a file signature or reads as text. Lossless files only. Our own NumPy code, no Ruby. Its best hit goes to the Payload engine." },
+    { id: "st_stat", n: "Statistical engine", s: "built", k: "measure", f: "forensics/stego_stats.py · NumPy", d: "Sample Pairs Analysis (SPA), a StegExpose-style mix with chi-square and RS, and a test for LSB matching (±1 embedding). A second opinion: INFO only, says 'signs of hidden bits' with an estimated share, never 'a message was found'." },
+    { id: "st_freq", n: "Frequency engine", s: "built", k: "measure", f: "forensics/stego_frequency.py · NumPy JPEG DCT", d: "Closes the JPEG gap. Recovers the quantized DCT coefficients and runs Westfeld's chi-square for JSteg on growing parts of the image (scored). The F5 calibration estimate is shown only: clean photos overlap it." },
+    { id: "st_payload", key: "Turns extracted bytes into proof: a real file or code pulled out of the image is evidence, not a statistical sign.", n: "Payload engine", s: "built", k: "measure", f: "forensics/stego_payload.py · reuses payload_scan.py · strings.py", d: "Names every piece the other engines pulled out: file type by magic bytes, entropy (encrypted or compressed?), PHP / JS / shell code, readable text. Scores only code that no other tool reads (between JPEG blocks, carved from image data). Steghide data needs its password: an optional 'try my password' box may come later, never password cracking on the server." },
+    { id: "sc_stego", fx: [1, 5], n: "Σ Steganography score", s: "score", k: "measure", span: true, f: "services/sections.py · score engine layer 1", d: "Layer 1 (built). The seven stego tools (LSB tests + six engines). The Statistical engine is a second opinion (INFO only); something actually pulled out (a file, a readable message, encoded data in a field) counts strongly; extracted code is HIGH, which makes the verdict Malicious. Viewer filters add nothing." },
   ]},
   { id: "g_new", title: "New tools · Phases 7-9 (planned)", x: 680, y: 791, w: 400, cols: 2, planned: true, nodes: [
     { id: "quality", n: "Image quality", s: "p7", k: "measure", f: "planned · NumPy", d: "Blur, sharpness, noise level, compression, BRISQUE/NIQE, per region." },
@@ -298,7 +297,7 @@ const GROUPS = [
   { id: "g_auto", title: "Auto lookups → score (planned)", x: 1130, y: 40, w: 200, cols: 1, planned: true, nodes: [
     { id: "vt_auto", n: "VirusTotal hash check", s: "p9", k: "measure", f: "security/virustotal.py (built as a button today)", d: "Planned change: runs by itself on every upload, in the background. Sends the SHA-256 only, never the file; cached 1 h; free quota 500/day. Enough engines flagging the file → toward 'Malicious payload'. 'Not known' scores nothing." },
     { id: "revapi", n: "In-app reverse search", s: "p9", k: "measure", f: "planned · bring-your-own-key", d: "Runs by itself only when the user has saved their own SerpAPI/TinEye key (consent shown when saving it). Photo online BEFORE its EXIF date → fake-metadata finding. Adds 'first seen online' to the timeline." },
-    { id: "sc_lookups", fx: [1, 5], n: "Σ Lookups score", s: "score", k: "measure", span: true, f: "planned · score engine layer 1", d: "Layer 1. VirusTotal (enough engines flag the file) and reverse search (online before the EXIF date). 'Not known' and 'quota used up' add nothing." },
+    { id: "sc_lookups", fx: [1, 5], n: "Σ Lookups score", s: "p9", k: "measure", span: true, f: "planned · score engine layer 1 (Phase 9)", d: "Layer 1. VirusTotal (enough engines flag the file) and reverse search (online before the EXIF date). 'Not known' and 'quota used up' add nothing." },
   ]},
   { id: "g_heat", title: "Combine (planned)", x: 1130, y: 200, w: 200, cols: 1, planned: true, nodes: [
     { id: "heatmap", n: "Forensic heatmap", s: "p7", k: "measure", f: "planned · NumPy", d: "Normalises and merges every map into one 'suspicious areas' overlay. Phase 7 step 1." },
@@ -306,11 +305,11 @@ const GROUPS = [
   { id: "g_time", title: "Dates (planned)", x: 1130, y: 300, w: 200, cols: 1, planned: true, nodes: [
     { id: "timeline", n: "Evidence timeline", s: "p9", k: "measure", f: "planned · python-dateutil", d: "Every date in one line; flags impossible orders like 'modified before taken'." },
   ]},
-  { id: "g_comb", title: "Score engine · build first", x: 1130, y: 410, w: 200, cols: 1, planned: true, nodes: [
-    { id: "combiner", key: "Planned heart of the new score: mixes every section, boosts same-region evidence, sets the confidence.", fx: [5, 2, 4, 3, 8], n: "Σ Combiner", s: "score", k: "measure", f: "planned · score engine layer 2 · build step 1", d: "Weighted mix of the seven section scores. Boosts evidence when several tools point at the SAME region (from the heatmap). Lowers the weight of ELA, CFA, PRNU... when the photo is heavily compressed or passed through WhatsApp (reliability from JPEG quality + service traces). Gives one combined number + a confidence level (High / Medium / Low)." },
+  { id: "g_comb", title: "Score engine", x: 1130, y: 410, w: 200, cols: 1, nodes: [
+    { id: "combiner", key: "Heart of the score: mixes every section, rates how far the file can be trusted, sets the confidence.", fx: [5, 2, 4, 3, 8], n: "Σ Combiner", s: "score", k: "measure", f: "services/combiner.py · score engine layer 2", d: "Mixes the seven section scores (every weight 1.0 until tuned on labelled images in Phase 8). Reliability: lowered for heavy JPEG compression and for copies shared through WhatsApp / social apps (JPEG quality + service traces). Coverage: how many built tools ran. Agreement: one section flagging alone counts less. Confidence High / Medium / Low = geometric mean of the three. Planned: same-region boost from the Phase 7 heatmap (hook in place, adds 0 today)." },
   ]},
   { id: "g_score", title: "Verdict", x: 1130, y: 520, w: 200, cols: 1, nodes: [
-    { id: "scoring", key: "Gives the final verdict and risk score: everything ends here.", fx: [6, 7], n: "Risk score engine", s: "built", k: "measure", f: "services/scoring.py", d: "Today: risk 0-100 + verdict straight from every finding. Planned (layer 3 of the new design): takes the combiner's number + confidence and applies the verdict rules (e.g. one ELA hotspot alone can never mean Manipulated), the score bands and the top 3 reasons. Views, INFO and AI estimates never reach it." },
+    { id: "scoring", key: "Gives the final verdict and risk score: everything ends here.", fx: [6, 7], n: "Risk score engine", s: "built", k: "measure", f: "services/scoring.py", d: "Layer 3 (built): reads the combiner's result, applies the verdict rules (e.g. one ELA hotspot alone can never mean Manipulated; HIGH hidden code means Malicious), keeps the score inside its verdict's band and picks the top 3 reasons. Views, INFO and AI estimates never reach it." },
   ]},
   { id: "g_result", title: "Response", x: 1130, y: 640, w: 200, cols: 1, nodes: [
     { id: "result", n: "AnalysisResult", s: "built", k: "info", f: "schemas/analysis.py · finding.py", d: "The one response shape: file info, every tool's result, findings, score. TS types are generated from it." },
@@ -323,7 +322,7 @@ const GROUPS = [
     { id: "t_overview", n: "Overview tab", s: "built", k: "info", f: "tools/OverviewPanel.tsx", d: "Verdict, risk ruler and every finding." },
     { id: "t_camera", n: "Camera & file tab", s: "built", k: "info", f: "Metadata · Device · Thumbnail · JPEG · Hashes", d: "Metadata (with C2PA box), device facts, thumbnail, JPEG quality, hashes." },
     { id: "t_edits", n: "Edits tab", s: "built", k: "info", f: "ELA · Noise · Copy-move · Ghosts · Gradient · PCA · Histogram · Colours", d: "All edit tools. Colours runs fully in the browser." },
-    { id: "t_hidden", n: "Hidden data tab", s: "built", k: "info", f: "Strings · Hidden pixels · Hidden bits · planned: Steganography engines + viewer filters", d: "Text in bytes, transparent-pixel content, steganography. Planned: each stego engine's result, extracted files, and the StegSolve-style filters." },
+    { id: "t_hidden", n: "Hidden data tab", s: "built", k: "info", f: "Files & scripts (strings, file structure, payload, metadata fields) · Hidden pixels · Hidden bits · planned: viewer filters", d: "Text in bytes, the file's blocks and carved files, what each hidden piece is, data inside the metadata fields, transparent-pixel content, and the stego engines' results. Planned: StegSolve-style viewer filters." },
     { id: "t_location", n: "Location tab", s: "built", k: "info", f: "Location · Text · Web search", d: "Map, OCR text, AI place guess, place photos, Wikipedia, reverse-search buttons." },
     { id: "t_compare", n: "Compare tab", s: "built", k: "info", f: "tools/ComparePanel.tsx", d: "Compare with a second image." },
     { id: "magnifier", n: "Magnifier", s: "built", k: "view", f: "viewer/Magnifier.tsx", d: "Lens 2-16x with contrast boost and pixel readout." },
@@ -475,7 +474,7 @@ const EDGES = [
   ["refs", "prnu", "reference photos"],
 ];
 
-const STATUS_LABEL = { stg: "Steganography upgrade · planned", report: "Reports upgrade · planned", score: "New score engine · planned", built: "Built", p7: "Phase 7 · planned", p8: "Phase 8 · planned", p9: "Phase 9 · planned", ext: "Outside service" };
+const STATUS_LABEL = { stg: "Steganography upgrade · planned", report: "Reports upgrade · planned", score: "Score engine · built", built: "Built", p7: "Phase 7 · planned", p8: "Phase 8 · planned", p9: "Phase 9 · planned", ext: "Outside service" };
 const KIND_LABEL = {
   measure: ["Measurement", "Can change the verdict."],
   view: ["View only", "A picture to look at; never changes the verdict."],
@@ -492,11 +491,11 @@ const KIND_LABEL = {
 const FX = {
   1: { name: "Min-max normalisation", c: "#0891b2", where: "Layer 1 · section scores", d: "Each tool's raw value (ELA strength, noise variance, VirusTotal engines...) → 0-1, using FIXED ranges learned from test images, clipped at the ends. Never this photo's own min/max." },
   5: { name: "Bayesian inference", c: "#4f46e5", where: "Layer 1 + Layer 2", d: "Layer 1: each tool's value → a likelihood ratio (how much more often it fires on edited than real images), correlated tools damped. Layer 2: prior × all section ratios (log-odds sum) = THE MAIN RISK NUMBER, plus same-region boost and reliability." },
-  2: { name: "Weighted average", c: "#65a30d", where: "Layer 2 · combiner", d: "Only the section breakdown bar (results screen, PDF). Never the risk number: an average hides strong evidence (copy-move 90 + five clean sections = 15)." },
+  2: { name: "Weighted average", built: true, c: "#65a30d", where: "Layer 2 · combiner", d: "Built as a weighted SUM of the section points (every weight 1.0 until tuned on labelled images in Phase 8), put through the soft 0-100 curve. Not an average: an average would hide strong evidence (copy-move 90 + five clean sections = 15)." },
   4: { name: "Standard deviation", c: "#db2777", where: "Layer 2 · combiner", d: "Agreement inside ONE section (edit tools on the same region). High spread = tools disagree = lower confidence. Not across sections." },
-  3: { name: "Geometric mean", c: "#9333ea", where: "Layer 2 · combiner", d: "Confidence = geometric mean of coverage, reliability and agreement: high only when all three are good. Never used for risk (one 0 would hide all evidence)." },
-  8: { name: "Confidence model", c: "#ca8a04", where: "Layer 2 · combiner", d: "High / Medium / Low from the geometric mean, shown next to the verdict, e.g. 'Authentic, low confidence: image too compressed for 4 checks'." },
-  6: { name: "Rule-based engine", c: "#dc2626", where: "Layer 3 · risk engine", d: "Critical conditions applied LAST, overriding the maths: hidden code → Malicious; one ELA hotspot alone never means Manipulated; score kept inside its verdict's band." },
+  3: { name: "Geometric mean", built: true, c: "#9333ea", where: "Layer 2 · combiner", d: "Confidence = geometric mean of coverage, reliability and agreement: high only when all three are good. Never used for risk (one 0 would hide all evidence)." },
+  8: { name: "Confidence model", built: true, c: "#ca8a04", where: "Layer 2 · combiner", d: "High / Medium / Low from the geometric mean, shown next to the verdict, e.g. 'Authentic, low confidence: image too compressed for 4 checks'." },
+  6: { name: "Rule-based engine", built: true, c: "#dc2626", where: "Layer 3 · risk engine", d: "Critical conditions applied LAST, overriding the maths: hidden code → Malicious; one ELA hotspot alone never means Manipulated; score kept inside its verdict's band." },
   7: { name: "Fuzzy logic (optional)", c: "#94a3b8", where: "Layer 3 · risk engine", d: "Optional 'Borderline' label when the score sits near a band edge (e.g. 22-27). Built only if it helps on the test set." },
 };
 const FX_ORDER = [1, 5, 2, 4, 3, 8, 6, 7];
@@ -579,7 +578,7 @@ GROUPS.forEach(g => g.nodes.forEach(n => {
 const MX = 1640, MY = 440, MW = 450, ROW = 27;
 const maths = mk("g", { class: "maths" }, nLayer);
 mk("rect", { class: "mframe", x: MX, y: MY, width: MW, height: 44 + FX_ORDER.length * ROW + 30, rx: 10 }, maths);
-mk("text", { class: "mtitle", x: MX + 14, y: MY + 22 }, maths).textContent = "SCORE MATHS (PLANNED) · CLICK ONE TO SEE WHERE IT IS USED";
+mk("text", { class: "mtitle", x: MX + 14, y: MY + 22 }, maths).textContent = "SCORE MATHS · CLICK ONE TO SEE WHERE IT IS USED";
 const fxRows = {};
 FX_ORDER.forEach((k, i) => {
   const y = MY + 40 + i * ROW;
@@ -606,10 +605,10 @@ function blocked(a, b) {
     o.y > top && o.y + o.h < bottom);
 }
 const phaseOf = id => (nodeInfo[id] ? nodeInfo[id].s : (box[id].g.planned ? "p7" : "built"));
-const isPlanned = s => s === "stg" || s === "p7" || s === "p8" || s === "p9" || s === "score" || s === "report";
+const isPlanned = s => s === "stg" || s === "p7" || s === "p8" || s === "p9" || s === "report";
 const edgeObjs = EDGES.map(([from, to, label, style]) => {
   const sf = phaseOf(from), st = phaseOf(to);
-  let cls = style || ((sf === "score" || st === "score") ? "score" : (sf === "report" || st === "report") ? "report" : isPlanned(sf) ? sf : isPlanned(st) ? st : (st === "ext" ? "ext" : "base"));
+  let cls = style || ((sf === "report" || st === "report") ? "report" : isPlanned(sf) ? sf : isPlanned(st) ? st : (sf === "score" || st === "score") ? "score" : (st === "ext" ? "ext" : "base"));
   const a = box[from], b = box[to];
   const ax = a.x + a.w / 2, bx = b.x + b.w / 2;
   let p1, p2, d;
@@ -728,7 +727,7 @@ function showFormula(k) {
   panel.innerHTML = `
     <button class="close" aria-label="Close">×</button>
     <h3><span class="fxbig" style="background:${FX[k].c}">${k}</span> ${FX[k].name}</h3>
-    <div class="badges"><span class="badge">${FX[k].where}</span><span class="badge">Score maths · planned</span></div>
+    <div class="badges"><span class="badge">${FX[k].where}</span><span class="badge">Score maths · ${FX[k].built ? "built" : "planned"}</span></div>
     <p>${FX[k].d}</p>
     <h4>Used in</h4>
     <ul>${users.map(id => `<li><a data-go="${id}">${nodeInfo[id].n}</a></li>`).join("")}</ul>`;
@@ -819,8 +818,8 @@ const TRACE_TEXT = [
   "File facts first: hashes, metadata, JPEG quality, GPS, OCR.",
   "Every forensic tool runs in turn and adds its findings.",
   "Device lookups were running alongside; for an old phone Gemini then explains its bugs in plain words. They finish now (descriptions only, never scored).",
-  "New score engine, layer 1: each section adds up its own findings into a Σ section score + coverage.",
-  "Layer 2: the Score combiner mixes the section scores, boosts same-region evidence, lowers weak checks on compressed photos, and sets a confidence level.",
+  "Score engine, layer 1: each section adds up its own findings into a Σ section score + coverage.",
+  "Layer 2: the Score combiner mixes the section scores, trusts heavily compressed or shared copies less, and sets a confidence level (the same-region boost comes with the Phase 7 heatmap).",
   "Layer 3: the Risk score engine applies the verdict rules and bands, and picks the top reasons.",
   "Everything is packed into one AnalysisResult.",
   "The browser shows the six tabs.",

@@ -27,10 +27,18 @@ TOOLS CONNECTED SO FAR:
              photo states, support status (endoflife.date, nothing sent
              about the photo) and known bugs (NVD + CISA, only the version
              text is sent). Descriptions only: never scored.
+    Provenance: app traces (WhatsApp, Facebook ... file names and notes;
+             INFO only), C2PA Content Credentials (verified locally)
+    Steganography: the LSB tests (stego.py) and six engines - Pixel
+             (read bits out), Statistical (SPA, INFO only), Structure
+             (blocks, carving), Frequency (JPEG DCT, JSteg), Payload (what
+             each hidden piece is) and Metadata (data hidden inside the
+             metadata fields)
     Each new tool is called in step 3 below: it adds its Findings to the
     shared list and stores its full result in its own field.
-    Step 4 hands ALL findings to the scoring engine (services/scoring.py),
-    which sets the risk score, verdict, summary and reasons.
+    Step 4 hands ALL findings to the score engine: sections.py (layer 1,
+    a score per section) -> combiner.py (layer 2, the mix + confidence) ->
+    scoring.py (layer 3, risk score, verdict, summary and reasons).
 
 TRY IT (server running, from the /docs page or curl):
     curl -F "file=@photo.jpg" http://localhost:8000/api/analyze
