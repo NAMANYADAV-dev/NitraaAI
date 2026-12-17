@@ -162,7 +162,7 @@ def test_coverage_counts_tools_that_ran():
     assert s["file_metadata"].coverage == pytest.approx(2 / 3, abs=0.001)
     assert s["file_metadata"].tools_ran == ["digest", "metadata"]
     assert s["edits"].coverage == pytest.approx(2 / 8, abs=0.001)
-    assert s["steganography"].coverage == pytest.approx(1 / 6, abs=0.001)   # only stego of 6 ran
+    assert s["steganography"].coverage == pytest.approx(1 / 7, abs=0.001)   # only stego of 7 ran
     assert s["hidden_data"].coverage == 0
     assert s["edits"].tools_total == 8
 
@@ -173,9 +173,12 @@ def test_a_section_with_no_built_tool_has_no_coverage():
 
 
 def test_planned_tools_do_not_count_in_coverage_yet():
-    s = by_id([], ran=["stego", "stego-pixel", "stego-metadata"])       # stego-metadata: still planned
-    assert s["steganography"].coverage == pytest.approx(2 / 6, abs=0.001)
-    assert s["steganography"].tools_total == 6
+    s = by_id([], ran=["ela", "noise", "cfa"])                         # cfa: still planned
+    assert s["edits"].coverage == pytest.approx(2 / 8, abs=0.001)
+    assert s["edits"].tools_total == 8
+    s = by_id([], ran=["stego", "stego-pixel", "stego-metadata"])       # stego-metadata: built 2026-12-17
+    assert s["steganography"].coverage == pytest.approx(3 / 7, abs=0.001)
+    assert s["steganography"].tools_total == 7
 
 
 # -------------------------------------------------------------------- reasons --

@@ -52,6 +52,7 @@ from app.services.forensics.stego_pixel import StegoPixelResult
 from app.services.forensics.stego_stats import StegoStatsResult
 from app.services.forensics.stego_structure import StegoStructureResult
 from app.services.forensics.stego_frequency import StegoFrequencyResult
+from app.services.forensics.stego_metadata import StegoMetadataResult
 from app.services.forensics.stego_payload import StegoPayloadResult
 from app.services.security.c2pa_check import C2paResult
 from app.services.forensics.strings import StringsResult
@@ -144,6 +145,9 @@ class AnalysisResult(BaseModel):
     # Steganography engine 5 (Payload): WHAT each hidden piece the other
     # engines found is (file type, code, text, encrypted, entropy).
     stego_payload: StegoPayloadResult | None = None
+    # Steganography engine 6 (Metadata): encoded blocks, random text, text
+    # after the zero byte and oversize values inside the metadata fields.
+    stego_metadata: StegoMetadataResult | None = None
 
     # Phase 3: does the small preview stored in EXIF match the picture?
     thumbnail: ThumbnailResult | None = None

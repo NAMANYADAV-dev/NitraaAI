@@ -411,6 +411,7 @@ def test_pixel_engine_reads_a_hidden_message(client):
     steg = {s["id"]: s for s in body["score_breakdown"]["sections"]}["steganography"]
     assert steg["tools_ran"] == [
         "stego", "stego-pixel", "stego-statistical", "stego-structure", "stego-frequency", "stego-payload",
+        "stego-metadata",
     ]
     assert body["stego_payload"]["pieces"][0]["kind"] == "text"     # the message, described
     assert body["stego_frequency"]["applicable"] is False      # a PNG: JPEG numbers only
@@ -425,6 +426,35 @@ def test_pixel_engine_skips_jpeg(client, jpeg_bytes):
     body = post_file(client, "photo.jpg", jpeg_bytes, "image/jpeg").json()
     assert body["stego_pixel"]["applicable"] is False
     assert not [f for f in body["findings"] if f["tool"] == "stego-pixel"]
+
+
+# ---------------------------------------------- stego engine 6 (Metadata) --
+def test_metadata_engine_finds_base64_in_png_text(client):
+    import base64
+    import io
+    import os
+
+    from PIL import Image, PngImagePlugin
+
+    info = PngImagePlugin.PngInfo()
+    info.add_text("Comment", base64.b64encode(os.urandom(600)).decode())
+    buffer = io.BytesIO()
+    Image.new("RGB", (64, 48), (90, 120, 150)).save(buffer, "PNG", pnginfo=info)
+
+    body = post_file(client, "note.png", buffer.getvalue()).json()
+    meta = body["stego_metadata"]
+    assert meta["fields_checked"] == 1 and meta["sources"] == ["PNG text"]
+    assert meta["hits"][0]["issue"] == "base64 block"
+    titles = {f["title"]: f["severity"] for f in body["findings"] if f["tool"] == "stego-metadata"}
+    assert titles == {"Encoded data hidden in PNG text Comment": "medium"}
+    steg = {s["id"]: s for s in body["score_breakdown"]["sections"]}["steganography"]
+    assert "stego-metadata" in steg["tools_ran"]
+    assert "Encoded data hidden in PNG text Comment" in steg["reasons"]
+
+
+def test_metadata_engine_is_quiet_on_a_plain_jpeg(client, jpeg_bytes):
+    body = post_file(client, "photo.jpg", jpeg_bytes, "image/jpeg").json()
+    assert {f["severity"] for f in body["findings"] if f["tool"] == "stego-metadata"} == {"info"}
 
 
 # --------------------------------------------- stego engine 3 (Structure) --
