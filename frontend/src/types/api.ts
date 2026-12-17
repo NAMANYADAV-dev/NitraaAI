@@ -919,6 +919,36 @@ export interface StegoPayloadResult {
   findings: Finding[];
 }
 
+/** One odd (or known normal) value inside a metadata field (stego_metadata.py). */
+export interface MetadataHit {
+  /** "EXIF", "XMP", "IPTC", "JPEG comment" or "PNG text". */
+  source: string;
+  /** Field name, e.g. "ImageDescription", "dc:description", "Comment". */
+  field: string;
+  /** "base64 block", "hex block", "random text", "text after NUL", "oversize field" or "binary data". */
+  issue: string;
+  /** Characters / bytes of the block (or of the whole value). */
+  size: number;
+  severity: Severity;
+  /** Normal encoded data an app keeps on purpose (Google depth map ...). */
+  known: boolean;
+  /** A file or script the Hidden files check already reports. */
+  already_reported: boolean;
+  /** What the block decodes to. */
+  decoded: PayloadPiece | null;
+  /** Untrusted text from the file: shown as plain text only. */
+  preview: string;
+}
+
+/** Steganography engine 6, Metadata <-> backend/app/services/forensics/stego_metadata.py. */
+export interface StegoMetadataResult {
+  fields_checked: number;
+  /** Places that had metadata: "EXIF", "XMP", ... */
+  sources: string[];
+  hits: MetadataHit[];
+  findings: Finding[];
+}
+
 /** Phase 2 hidden-pixels tool <-> backend/app/services/forensics/hidden_pixels.py. */
 export interface HiddenPixelsResult {
   /** false for JPEG and other images without an alpha channel. */
@@ -1207,6 +1237,8 @@ export interface AnalysisResult {
   stego_frequency?: StegoFrequencyResult | null;
   /** Steganography engine 5 (Payload). Optional: older servers lack it. */
   stego_payload?: StegoPayloadResult | null;
+  /** Steganography engine 6 (Metadata). Optional: older servers lack it. */
+  stego_metadata?: StegoMetadataResult | null;
   thumbnail: ThumbnailResult | null;
   noise: NoiseResult | null;
   copy_move: CopyMoveResult | null;

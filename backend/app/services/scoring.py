@@ -84,7 +84,7 @@ EDITING_TOOLS = {
     "c2pa",
 }
 # Tools whose findings are about HIDING data or code in the file.
-HIDING_TOOLS = {"strings", "hidden-pixels", "stego", "stego-pixel", "stego-statistical", "stego-structure", "stego-frequency", "stego-payload"}
+HIDING_TOOLS = {"strings", "hidden-pixels", "stego", "stego-pixel", "stego-statistical", "stego-structure", "stego-frequency", "stego-payload", "stego-metadata"}
 
 
 # Score band per verdict (step 3): the score is kept inside it.

@@ -187,6 +187,8 @@ export function tabForTool(tool: string): TabId {
   if (tool === "stego-pixel" || tool === "stego-statistical" || tool === "stego-frequency") return "stego";
   // The Structure engine (blocks, carved files) sits with Files & scripts.
   if (tool === "stego-structure" || tool === "stego-payload") return "strings";
+  // The Metadata engine (data inside the metadata fields) sits there too.
+  if (tool === "stego-metadata") return "strings";
   return TABS.find((tab) => tab.tool === tool)?.id ?? "overview";
 }
 
