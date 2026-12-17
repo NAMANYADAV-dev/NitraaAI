@@ -532,11 +532,20 @@ def test_nothing_to_search_with_is_skipped(search):
     assert fake.requests == []
 
 
-def test_thumbnails_from_the_thumb_host_are_kept():
-    # Wikimedia serves thumbnails of big originals from thumb.wikimedia.org.
-    thumb = "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d7/Golden.jpg/500px-Golden.jpg"
+def test_thumbnails_from_the_thumb_host_are_moved_to_the_upload_host():
+    # The API hands out thumb.wikimedia.org links, which answer browsers with
+    # 429 Too Many Requests; the same path on upload.wikimedia.org loads.
+    thumb = ("https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d7/Golden.jpg/500px-Golden.jpg"
+             "?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail")
     result = one(FakeWikimedia(named=answer(page("File:Golden Temple.jpg", thumb=thumb, index=1))), place_name="Golden Temple")
-    assert result.status == "found" and result.photos[0].thumb_url == thumb
+    assert result.status == "found"
+    assert result.photos[0].thumb_url == "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d7/Golden.jpg/500px-Golden.jpg"
+
+
+def test_upload_host_links_lose_only_the_tracking_query():
+    thumb = "https://upload.wikimedia.org/wikipedia/commons/thumb/9/98/A%2C_B.jpg/500px-A%2C_B.jpg?utm_source=x"
+    result = one(FakeWikimedia(named=answer(page("File:Golden Temple.jpg", thumb=thumb, index=1))), place_name="Golden Temple")
+    assert result.photos[0].thumb_url == "https://upload.wikimedia.org/wikipedia/commons/thumb/9/98/A%2C_B.jpg/500px-A%2C_B.jpg"
 
 
 @pytest.mark.parametrize(("artist", "expected"), [
