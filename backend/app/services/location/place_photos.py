@@ -15,8 +15,15 @@ HOW IT SEARCHES (Wikimedia Commons Action API, free, no key):
     2. Otherwise, or when that finds nothing usable: a text search for the
        place name + city (generator=search), best match first.
     Only real photos are kept: JPEG / PNG / WebP, not maps, logos, flags or
-    diagrams, with a thumbnail on Wikimedia's own image hosts
-    (upload.wikimedia.org, or thumb.wikimedia.org for big originals).
+    diagrams, with a thumbnail on Wikimedia's own image hosts.
+
+THUMBNAIL LINKS (fixed 2026-12-17):
+    The API now hands out thumbnails on thumb.wikimedia.org, which answers
+    visitors' browsers with "429 Too Many Requests" - the photos stayed
+    blank. The same file path on upload.wikimedia.org loads, so every
+    thumb.wikimedia.org link is moved there, and the "?utm_..." tracking
+    part Wikimedia adds is dropped (it only tells them where the click
+    came from).
 
 STATUS:
     found        at least one photo
@@ -60,7 +67,7 @@ import time
 import unicodedata
 from collections import OrderedDict
 from typing import Any, Literal
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 from pydantic import BaseModel, Field
@@ -82,8 +89,10 @@ MAX_LICENSE = 60
 CACHE_SIZE = 500
 CACHE_TTL_S = 24 * 3600.0     # a kept answer is forgotten after one day
 PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"}
-# Wikimedia's image hosts: big originals get their thumbnails from thumb.*.
+# Wikimedia's image hosts. The API may answer with either; links to
+# thumb.* are moved to upload.* (see THUMBNAIL LINKS above).
 THUMB_HOSTS = ("upload.wikimedia.org", "thumb.wikimedia.org")
+SERVE_HOST = "upload.wikimedia.org"
 PAGE_HOST = "commons.wikimedia.org"
 # Words in a file name that mean "not a photo of the place".
 NOT_A_PHOTO = re.compile(
@@ -99,7 +108,7 @@ class PlacePhoto(BaseModel):
     """One photo from Wikimedia Commons, with what its licence asks us to show."""
 
     title: str                     # "Golden Temple at night" (from the file name)
-    thumb_url: str                 # https://upload.wikimedia.org/... or thumb.wikimedia.org
+    thumb_url: str                 # always https://upload.wikimedia.org/... (see _served_thumb)
     thumb_width: int | None = None
     thumb_height: int | None = None
     page_url: str                  # the file's page on commons.wikimedia.org
@@ -236,6 +245,13 @@ def _https_on(url: Any, host: str) -> str | None:
     return url
 
 
+def _served_thumb(url: str) -> str:
+    """The thumbnail link browsers can load: on upload.wikimedia.org, without
+    the "?utm_..." tracking query. The file path stays exactly the same."""
+    parts = urlsplit(url)
+    return urlunsplit(("https", SERVE_HOST, parts.path, "", ""))
+
+
 def _https_any(url: Any) -> str | None:
     """Any https link (licence pages live on creativecommons.org etc.)."""
     if not isinstance(url, str) or len(url) > 500:
@@ -279,7 +295,7 @@ def _photo(page: Any) -> PlacePhoto | None:
     tw, th = info.get("thumbwidth"), info.get("thumbheight")
     return PlacePhoto(
         title=title,
-        thumb_url=thumb,
+        thumb_url=_served_thumb(thumb),
         thumb_width=tw if isinstance(tw, int) and tw > 0 else None,
         thumb_height=th if isinstance(th, int) and th > 0 else None,
         page_url=page_url,

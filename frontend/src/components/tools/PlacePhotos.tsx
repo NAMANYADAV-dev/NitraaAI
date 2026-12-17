@@ -15,6 +15,9 @@
  *   Says clearly that the photos show the place the AI named, not where the
  *   user's photo was taken: the user compares them with their own eyes.
  *   When nothing is found or the service is off, it shows one quiet line.
+ *   If Wikimedia refuses a picture (it answered "429 Too Many Requests"
+ *   from its thumb.* host in Dec 2026), that tile shows a calm "Picture did
+ *   not load" note and the link to the photo's page instead of a blank box.
  *
  * Text from Wikimedia (titles, authors, licences) is shown as plain text;
  * the links were checked by the server (https, Wikimedia's own hosts).
@@ -24,12 +27,42 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { findPlacePhotos } from "@/lib/api-client";
-import type { PlaceGuess, PlacePhotos as PlacePhotosResult } from "@/types/api";
+import type { PlaceGuess, PlacePhoto, PlacePhotos as PlacePhotosResult } from "@/types/api";
 
 const QUIET: Partial<Record<PlacePhotosResult["status"], string>> = {
   none: "Wikimedia Commons has no free photos of this place.",
   unavailable: "Photos of this place could not be loaded from Wikimedia Commons right now.",
 };
+
+/** One thumbnail; if Wikimedia refuses it, a note in the same space. */
+function Thumb({ photo }: { photo: PlacePhoto }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <span className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-1 bg-paper px-4 text-center text-xs text-muted">
+        <span className="font-semibold text-ink">Picture did not load</span>
+        Wikimedia did not send it. Open it on Wikimedia Commons ↗
+      </span>
+    );
+  }
+  return (
+    <>
+      {/* Plain <img>: an outside thumbnail at its own size; next/image
+          would proxy it through our site. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={photo.thumb_url}
+        alt={photo.title}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        width={photo.thumb_width ?? undefined}
+        height={photo.thumb_height ?? undefined}
+        onError={() => setFailed(true)}
+        className="aspect-[4/3] w-full bg-paper object-cover"
+      />
+    </>
+  );
+}
 
 export default function PlacePhotos({ guess }: { guess: PlaceGuess }) {
   const [answer, setAnswer] = useState<PlacePhotosResult | null>(null);
@@ -67,18 +100,7 @@ export default function PlacePhotos({ guess }: { guess: PlaceGuess }) {
         {answer.photos.map((photo) => (
           <li key={photo.page_url} className="overflow-hidden rounded-md border border-line bg-surface">
             <a href={photo.page_url} target="_blank" rel="noopener noreferrer" className="block">
-              {/* Plain <img>: an outside thumbnail at its own size; next/image
-                  would proxy it through our site. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={photo.thumb_url}
-                alt={photo.title}
-                loading="lazy"
-                referrerPolicy="no-referrer"
-                width={photo.thumb_width ?? undefined}
-                height={photo.thumb_height ?? undefined}
-                className="aspect-[4/3] w-full bg-paper object-cover"
-              />
+              <Thumb photo={photo} />
               <span className="sr-only"> (opens its Wikimedia Commons page in a new tab)</span>
             </a>
             <p className="px-3 pt-2 text-xs font-semibold text-ink line-clamp-2">{photo.title}</p>
