@@ -7,12 +7,20 @@
  *   ┌ case header: file name, size, verdict, risk score, Analyse another ┐
  *   │              Download report: [Include location] PDF  JSON          │
  *   ├ main tabs:  Overview | Camera & file | Edits | Hidden data | ...   ┤
- *   ├────────────────────────────────┬───────────────────────────────────┤
- *   │ the image (changes with the    │ the main tab's question           │
- *   │ view, stays in sight while you │ sub-tabs: ELA | Noise | ...       │
- *   │ scroll the details)            │ findings of this main tab         │
- *   │                                │ details of the selected view      │
- *   └────────────────────────────────┴───────────────────────────────────┘
+ *   ├────────────────────────────────────────────────────────────────────┤
+ *   │            the image (changes with the view) + its sliders          │
+ *   │            the main tab's question                                  │
+ *   │            buttons: Heatmap | ELA | Noise | ...                     │
+ *   │            details of the selected view                             │
+ *   │            findings of that view (Info notes folded)               │
+ *   └────────────────────────────────────────────────────────────────────┘
+ *
+ *   ONE centred column, top to bottom (changed 2026-12-18): the buttons sit
+ *   right under the image, so clicking "Noise" changes the picture just
+ *   above it. The image is kept low enough that the buttons and the start
+ *   of the details show without scrolling. Each view lists only ITS OWN
+ *   findings, under its details: a list of every check's notes on top was
+ *   confusing (e.g. "Colour components ready" on the Heatmap).
  *
  *   The six main tabs and their views come from lib/result-tabs.ts
  *   (GROUPS). Each main tab remembers the view you last opened in it.
@@ -27,6 +35,9 @@
  *                    line pointed at or clicked in the panel is highlighted)
  *     Web search     original only (clean copy + search sites in its panel)
  *     Thumbnail      Original <-> stored Preview slider (same shape only)
+ *     Heatmap        Heatmap over the photo with an opacity slider; each
+ *                    area outlined (the one pointed at in the panel is
+ *                    highlighted)
  *     ELA            Original <-> ELA slider + ELA markers
  *     Noise          Original <-> Noise map slider + smooth-area markers
  *     Copy-move      Original <-> Copies slider + one tag on EACH copy
@@ -68,6 +79,7 @@ import OverviewPanel from "@/components/tools/OverviewPanel";
 import PcaPanel from "@/components/tools/PcaPanel";
 import StringsPanel from "@/components/tools/StringsPanel";
 import TextPanel from "@/components/tools/TextPanel";
+import HeatmapPanel from "@/components/tools/HeatmapPanel";
 import ThumbnailPanel from "@/components/tools/ThumbnailPanel";
 import WebSearchPanel from "@/components/tools/WebSearchPanel";
 import { formatBytes } from "@/lib/format";
@@ -109,6 +121,8 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
   // Text tab: the line clicked (kept) and the line pointed at (for now).
   const [textPinned, setTextPinned] = useState<number | null>(null);
   const [textPointed, setTextPointed] = useState<number | null>(null);
+  // Heatmap tab: the area pointed at in the panel (its outline is highlighted).
+  const [heatPointed, setHeatPointed] = useState<number | null>(null);
   // The view each main tab showed last, so going back opens it again.
   const [lastView, setLastView] = useState<Partial<Record<GroupId, TabId>>>({});
   const groupRefs = useRef<Partial<Record<GroupId, HTMLButtonElement | null>>>({});
@@ -156,7 +170,10 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
   const numberOf = (finding: Finding) => result.findings.indexOf(finding) + 1;
   const findingsOfGroup = (id: GroupId) => result.findings.filter((f) => groupOf(tabForTool(f.tool)).id === id);
   const findingsOfView = (id: TabId) => result.findings.filter((f) => tabForTool(f.tool) === id);
-  const groupFindings = findingsOfGroup(activeGroup.id);
+  // This view's own findings: real ones open, Info notes folded away.
+  const viewFindings = active === "overview" ? [] : findingsOfView(active);
+  const viewEvidence = viewFindings.filter((f) => f.severity !== "info");
+  const viewNotes = viewFindings.filter((f) => f.severity === "info");
 
   // ---- Markers for the image area ------------------------------------------
   // A marker's number = its finding's position in the full findings list,
@@ -182,7 +199,17 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
           h: line.box[3],
           active: highlighted === index,
         }))
-      : active === "compare" && comparison
+      : active === "heatmap" && result.heatmap?.applicable
+        ? // The heatmap's areas, outlined on the photo.
+          result.heatmap.regions.map((region, index) => ({
+            key: `heat-${index}`,
+            x: region.left,
+            y: region.top,
+            w: region.width,
+            h: region.height,
+            active: heatPointed === index,
+          }))
+        : active === "compare" && comparison
         ? // The changed areas found by the Compare tab.
           comparison.areas.map((area, index) => ({ key: `change-${index}`, ...area }))
         : [];
@@ -253,6 +280,15 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
       : null,
   };
   const compare = compareFor[active] ?? undefined;
+  // The heatmap is laid OVER the photo (see-through), not wiped against it.
+  const overlay =
+    active === "heatmap" && result.heatmap?.image
+      ? {
+          src: result.heatmap.image,
+          label: "Heatmap",
+          alt: "Heatmap over the photo: clear where calm, yellow to red where the edit checks point",
+        }
+      : undefined;
 
   // ---- The selected tab's details ------------------------------------------
   const panel = {
@@ -271,6 +307,7 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
     text: <TextPanel result={result} pinned={textPinned} onPin={setTextPinned} onPoint={setTextPointed} />,
     search: <WebSearchPanel result={result} previewUrl={previewUrl} />,
     thumbnail: <ThumbnailPanel result={result} previewUrl={previewUrl} />,
+    heatmap: <HeatmapPanel result={result} pointed={heatPointed} onPoint={setHeatPointed} onOpen={select} />,
     ela: <ElaPanel result={result} />,
     noise: <NoisePanel result={result} />,
     copymove: <CopyMovePanel result={result} />,
@@ -380,29 +417,28 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
         </div>
       </div>
 
-      {/* =============== Image (left, stays in sight) + details (right) =============== */}
-      <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-10">
-        <div className="min-w-0 lg:sticky lg:top-36">
-          <ImageStage
-            // key: start every compare slider in the middle again
-            key={active}
-            src={previewUrl}
-            alt="The image you uploaded"
-            markers={markers}
-            compare={compare}
-            boxes={boxes}
-            magnifier={magnifier}
-            onMagnifierChange={(change) => setMagnifier((now) => ({ ...now, ...change }))}
-          />
-        </div>
+      {/* =============== One column: image -> buttons -> details =============== */}
+      <div className="mx-auto mt-8 max-w-4xl">
+        <ImageStage
+          // key: start every compare slider in the middle again
+          key={active}
+          src={previewUrl}
+          alt="The image you uploaded"
+          markers={markers}
+          compare={compare}
+          overlay={overlay}
+          boxes={boxes}
+          magnifier={magnifier}
+          onMagnifierChange={(change) => setMagnifier((now) => ({ ...now, ...change }))}
+        />
 
-        <div role="tabpanel" id="result-panel" aria-labelledby={`result-tab-${activeGroup.id}`} className="min-w-0 space-y-8">
-          {/* The main tab's question and its views (sub-tabs). */}
+        <div role="tabpanel" id="result-panel" aria-labelledby={`result-tab-${activeGroup.id}`} className="mt-8 min-w-0 space-y-6">
+          {/* The main tab's question and its views, right under the image. */}
           {activeGroup.tabs.length > 1 && (
-            <div>
+            <div className="border-t border-line pt-6">
               <p className="font-display text-sm font-semibold uppercase tracking-[0.12em] text-iris">{activeGroup.label}</p>
               <p className="mt-1 font-display text-xl font-bold tracking-[-0.01em] text-ink">{activeGroup.question}</p>
-              <div role="tablist" aria-label={`${activeGroup.label} checks`} className="mt-4 flex flex-wrap gap-2">
+              <div role="tablist" aria-label={`${activeGroup.label} checks`} className="mt-3 flex flex-wrap gap-2">
                 {activeGroup.tabs.map((id) => {
                   const view = tabInfo(id);
                   const isActive = id === active;
@@ -445,24 +481,31 @@ export default function ResultsView({ result, previewUrl, onReset }: ResultsView
             </div>
           )}
 
-          {/* This main tab's own findings (the Overview lists them all). */}
-          {activeGroup.id !== "overview" && activeGroup.id !== "compare" && (
-            <section aria-label={`Findings in ${activeGroup.label}`} className="rounded-md border border-line bg-surface px-4 pt-3">
+          <div id="result-view">{panel}</div>
+
+          {/* This view's own findings, after its details. Info notes are
+              folded: they say "nothing here" or "view ready", not evidence. */}
+          {viewFindings.length > 0 && (
+            <section aria-label={`Findings from ${activeTab.label}`} className="rounded-md border border-line bg-surface px-4 pt-3">
               <h2 className="flex items-baseline justify-between pb-2 font-display text-[15px] font-bold">
-                Findings here
-                <span className="text-sm font-normal text-muted">{groupFindings.length}</span>
+                Findings from {activeTab.label}
+                <span className="text-sm font-normal text-muted">{viewFindings.length}</span>
               </h2>
-              <FindingsList
-                compact
-                findings={groupFindings}
-                numberOf={numberOf}
-                empty="No findings in these checks."
-                onSelect={(finding) => select(tabForTool(finding.tool))}
-              />
+              {viewEvidence.length > 0 && (
+                <FindingsList compact findings={viewEvidence} numberOf={numberOf} onSelect={(finding) => select(tabForTool(finding.tool))} />
+              )}
+              {viewNotes.length > 0 && (
+                <details className="group border-t border-line py-3 text-sm">
+                  <summary className="cursor-pointer select-none font-semibold text-muted hover:text-ink">
+                    {viewEvidence.length > 0 ? "Notes" : "Nothing suspicious, only notes"} ({viewNotes.length})
+                  </summary>
+                  <div className="mt-2">
+                    <FindingsList compact findings={viewNotes} numberOf={numberOf} onSelect={(finding) => select(tabForTool(finding.tool))} />
+                  </div>
+                </details>
+              )}
             </section>
           )}
-
-          <div id="result-view">{panel}</div>
         </div>
       </div>
     </div>

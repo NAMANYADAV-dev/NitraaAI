@@ -11,6 +11,9 @@
  *                "revealed"), right of the line = the original. Drag the
  *                slider to wipe between them and see exactly which part of
  *                the photo lights up.
+ *   Optional overlay: a see-through picture laid over the WHOLE photo (the
+ *   forensic heatmap), with an opacity slider from "Off" to "Full", so you
+ *   can see the photo through it.
  *   Optional boxes: outlined areas on the photo (the Text tab draws one
  *   around each line of text it read; the chosen one is highlighted).
  *   Under it, the magnifier (viewer/Magnifier.tsx): a lens with zoom and a
@@ -18,6 +21,9 @@
  *   same when you switch tabs.
  *
  * WHY "use client": the slider position is state that changes as you drag.
+ *
+ * Height: at most 30rem and about half the window, so the buttons and
+ * the start of the details below it show without scrolling.
  *
  * The images are temporary local "blob:" or "data:" addresses, which
  * next/image cannot optimise, so plain <img> is used on purpose.
@@ -60,6 +66,9 @@ interface ImageStageProps {
   markers: StageMarker[];
   /** Optional second image to compare with, plus the words for both sides. */
   compare?: { src: string; label: string; alt: string };
+  /** A see-through picture over the whole photo (the heatmap), with an
+   *  opacity slider. Its own transparency stays: calm parts are clear. */
+  overlay?: { src: string; label: string; alt: string };
   /** Outlined areas, e.g. lines of text. Decoration: the panel lists them. */
   boxes?: StageBox[];
   /** Magnifier settings and their setter (kept by the parent). */
@@ -72,23 +81,26 @@ export default function ImageStage({
   alt,
   markers,
   compare,
+  overlay,
   boxes = [],
   magnifier = DEFAULT_MAGNIFIER,
   onMagnifierChange,
 }: ImageStageProps) {
   // How far (in %) from the left the dividing line is.
   const [split, setSplit] = useState(50);
+  // Overlay opacity in %. Opens at 80: strong enough to read, photo still shows.
+  const [opacity, setOpacity] = useState(80);
   // The pixel under the lens's centre, shown in the toolbar.
   const [readout, setReadout] = useState<PixelReadout | null>(null);
 
   return (
     <div>
       <LightTable>
-        <div className="flex min-h-[26rem] items-center justify-center p-6">
+        <div className="flex min-h-[18rem] items-center justify-center p-6">
           {/* This box hugs the image, so marker x/y (0 to 1) line up with it. */}
           <div className="relative inline-block max-w-full select-none">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={src} alt={alt} className="block max-h-[32rem] w-auto max-w-full" draggable={false} />
+            <img src={src} alt={alt} className="block max-h-[min(30rem,52vh)] w-auto max-w-full" draggable={false} />
 
             {compare && (
               <>
@@ -109,6 +121,17 @@ export default function ImageStage({
                   style={{ left: `${split}%` }}
                 />
               </>
+            )}
+
+            {overlay && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={overlay.src}
+                alt={overlay.alt}
+                className="pointer-events-none absolute inset-0 h-full w-full"
+                style={{ opacity: opacity / 100 }}
+                draggable={false}
+              />
             )}
 
             {boxes.map((box) => (
@@ -166,6 +189,23 @@ export default function ImageStage({
           }}
           readout={readout}
         />
+      )}
+
+      {overlay && (
+        <div className="mt-4 flex items-center gap-4 text-sm">
+          <span className="w-24 shrink-0 font-semibold text-ink">Off</span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={opacity}
+            onChange={(event) => setOpacity(Number(event.target.value))}
+            aria-label={`${overlay.label} opacity`}
+            aria-valuetext={`${opacity}%`}
+            className="h-1.5 flex-1 cursor-pointer accent-iris"
+          />
+          <span className="w-24 shrink-0 text-right font-semibold text-ink">{overlay.label}</span>
+        </div>
       )}
 
       {compare && (
