@@ -32,6 +32,7 @@ from pydantic import BaseModel, Field
 from app.core.client_ip import client_key
 from app.core.config import get_settings
 from app.core.rate_limit import RateLimiter
+from app.core.user_keys import visitor_key
 from app.services.security import virustotal
 from app.services.security.virustotal import VirusTotalResult
 
@@ -73,6 +74,9 @@ async def virustotal_check(request: Request, body: VirusTotalRequest) -> VirusTo
         return kept
     _check_limit(visitor_limiter, request,
                  "You checked many files on VirusTotal in a short while. Please wait a minute and try again.")
+    if visitor_key("virustotal"):
+        # The visitor's own key: their own VirusTotal quota, not the site's.
+        return await virustotal.lookup(body.sha256)
     _check_limit(site_minute_limiter, request,
                  "VirusTotal's free service allows only a few checks a minute for this site. "
                  "Please try again in a minute.")

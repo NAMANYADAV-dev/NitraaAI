@@ -38,6 +38,11 @@
  *                                  the SHA-256 text, never the file; off until
  *                                  pressed; answers kept in memory 1 hour per hash)
  *                                  and its button in HashesPanel.tsx
+ *     - own API keys (Settings)    frontend lib/user-keys.ts (browser only;
+ *                                  sessionStorage, localStorage if "Remember"),
+ *                                  backend core/user_keys.py (one request,
+ *                                  headers removed, never stored or logged)
+ *                                  and api/routes/keys.py (the Test button)
  *     - Web search tab             components/tools/WebSearchPanel.tsx (clean copy
  *                                  made in the browser; the buttons only open
  *                                  outside sites, NetraAI sends them nothing)
@@ -63,7 +68,7 @@ export const metadata: Metadata = {
   description: "What happens to your photo on NetraAI: analysed in memory, never saved, nothing sold or tracked.",
 };
 
-const LAST_UPDATED = "16 December 2026";
+const LAST_UPDATED = "17 December 2026";
 
 const SUMMARY = [
   "Your photo is analysed in our server's memory and then thrown away. It is never written to disk or a database.",
@@ -78,6 +83,7 @@ const SUMMARY = [
   "To check whether the phone still gets security updates, our server downloads whole public lists from endoflife.date and searches them itself, so nothing about your photo is sent.",
   "If the photo states its software version (for example iOS 17.2.1), only that version is sent to NVD, the US government's list of known security bugs. Never the photo or the phone's name.",
   "If you press “Check on VirusTotal”, only the file's fingerprint (its SHA-256, 64 letters and digits) is sent to VirusTotal. Never the photo.",
+  "If you add your own API keys in Settings, they stay in your browser. Our server gets a key only with the request that uses it, uses it once and never stores or logs it.",
 ];
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
@@ -331,6 +337,33 @@ export default function PrivacyPage() {
           <p>
             <strong>&ldquo;Not known to VirusTotal&rdquo; is normal for a personal photo</strong>: it only means nobody
             has uploaded that exact file there. It is not a sign that the file is safe or unsafe.
+          </p>
+        </Section>
+
+        <Section id="your-keys" title="If you add your own API keys">
+          <p>
+            Settings (the gear at the top right) lets you paste your own OpenAI, Gemini or VirusTotal key. This is{" "}
+            <strong>optional</strong>: NetraAI works fully without it. Your key only unlocks the same extras described
+            above, or keeps them working when this site&rsquo;s shared limit is used up.
+          </p>
+          <p>
+            <strong>Where the key is kept.</strong> Only in your browser: by default for this tab only (gone when you
+            close it), or on this device until you clear it if you tick &ldquo;Remember on this device&rdquo;. Never in
+            a cookie and never on our server. Anything stored in a browser can be read by a script running on the page;
+            ours loads scripts only from our own site, but on a shared computer, do not tick &ldquo;Remember&rdquo;.
+          </p>
+          <p>
+            <strong>How it is used.</strong> Your browser sends a key to our server only with the request that needs
+            it (the Gemini key with an analysis, the OpenAI key with &ldquo;Ask AI where this is&rdquo;, the VirusTotal
+            key with &ldquo;Check on VirusTotal&rdquo;). Our server uses it for that one call to that service and then
+            forgets it: <strong>it is never stored, logged or shown to anyone</strong>. What is sent to each service
+            is exactly what the sections above say; only the key is yours instead of ours.
+          </p>
+          <p>
+            <strong>&ldquo;Test&rdquo;</strong> asks the service one small question with your key (OpenAI and Google:
+            the list of models; VirusTotal: a lookup of the standard EICAR test file, which uses one of your key&rsquo;s
+            requests). Calls made with your key are under <strong>your own account</strong> with that service: its
+            terms and privacy policy apply, and any cost is billed to you.
           </p>
         </Section>
 

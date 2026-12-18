@@ -47,6 +47,16 @@ LIMITS (said honestly in the findings):
     - A naturally very smooth object (a car's paint, a screen) can stand
       out too, so this is a hint (LOW), MEDIUM only when the area is both
       large and almost grain-free.
+
+SUSPICION GRID (Phase 7, forensic heatmap):
+    The result also keeps the whole grid of squares as a 0-1 "how much
+    does this square stand out" map (`grid`), for the heatmap. Here
+    "standing out" means TOO LITTLE grain: a square scores 0 while it has
+    at least 60 % of its group's grain, and climbs in a straight line to
+    1 at 35 % (the hotspot rule). Clipped squares, squares whose group is
+    too clean to judge, and every square in the "no grain at all" and
+    "grain varies everywhere" cases stay 0 / give no grid, the same way
+    they give no hotspot. The grid is server-only: not sent to the browser.
 """
 
 import io
@@ -57,6 +67,7 @@ from pydantic import BaseModel, Field
 
 from app.core.data_url import MAP_MAX_SIDE, webp_data_url
 from app.schemas.finding import Finding, Severity
+from app.services.forensics.suspicion_grid import SuspicionGrid, make_grid
 
 TOOL = "noise"
 
@@ -70,6 +81,7 @@ MIN_NOISE = 0.6                    # grain of the grainier parts below this: too
 GRAINY_PART = 75                   # percentile used as "the grainier parts" of the photo
 LOW_RATIO = 0.35                   # a square below this share of its group's grain stands out
 STRONG_RATIO = 0.20                # ... below this, it is almost grain-free
+SOMEWHAT_LOW_RATIO = 0.60          # heatmap grid: 0 at this share of the group's grain, 1 at LOW_RATIO
 MIN_GROUP = 8                      # a brightness/detail group needs this many squares
 MIN_AREA_SQUARES = 2               # a hotspot needs at least this many squares
 STRONG_AREA_SHARE = 0.02           # a MEDIUM hotspot covers at least 2 % of the photo
@@ -101,6 +113,9 @@ class NoiseResult(BaseModel):
     image: str | None = None
     hotspots: list[NoiseHotspot] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
+    # Square-by-square 0-1 map for the forensic heatmap. Server-only (exclude=True):
+    # not in the API response, the OpenAPI types or the JSON report.
+    grid: SuspicionGrid | None = Field(default=None, exclude=True)
 
 
 # ---------------------------------------------------------------------------
@@ -244,6 +259,17 @@ def analyze_noise(data: bytes) -> NoiseResult:
         return result
 
     rows, cols = noise.shape
+    # The heatmap grid: 0 at SOMEWHAT_LOW_RATIO of the group's grain or
+    # more, rising in a straight line to 1 at LOW_RATIO (the hotspot rule)
+    # or less. Only squares that can be judged at all may score.
+    judged = usable & np.isfinite(expected) & (expected >= MIN_NOISE)
+    ramp = (SOMEWHAT_LOW_RATIO - ratio) / (SOMEWHAT_LOW_RATIO - LOW_RATIO)
+    result.grid = make_grid(
+        np.where(judged, ramp, 0.0),
+        covered_width=cols * square / picture.width,
+        covered_height=rows * square / picture.height,
+    )
+
     areas = [a for a in _group_areas(flagged) if len(a) >= MIN_AREA_SQUARES]
     areas.sort(key=lambda a: (len(a), -min(ratio[r, c] for r, c in a)), reverse=True)
     for area in areas[:MAX_HOTSPOTS]:

@@ -33,6 +33,15 @@ SAFETY / SPEED:
     Very large images are scaled down to 16 megapixels before the maths, so
     one upload cannot use gigabytes of memory. The result says if that
     happened (scaling also weakens ELA, so the user should know).
+
+SUSPICION GRID (Phase 7, forensic heatmap):
+    Besides the 3 hotspots, the result also keeps the WHOLE grid of cells
+    as a 0-1 "how much does this cell stand out" map (`grid`), for the
+    heatmap. A cell scores 0 up to "somewhat raised" (the area rule below)
+    and climbs to 1 at "standing out" (the hotspot rule). Cells that fail
+    the ratio / minimum-level checks stay 0. No grid when the whole image
+    stands out (same reason the hotspots are dropped then). The grid is
+    server-only: it is not sent to the browser.
 """
 
 import io
@@ -43,6 +52,7 @@ from pydantic import BaseModel, Field
 
 from app.core.data_url import MAP_MAX_SIDE, webp_data_url
 from app.schemas.finding import Finding, Severity
+from app.services.forensics.suspicion_grid import SuspicionGrid, make_grid
 
 TOOL = "ela"
 
@@ -89,6 +99,9 @@ class ElaResult(BaseModel):
     image: str | None = None
     hotspots: list[Hotspot] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
+    # Cell-by-cell 0-1 map for the forensic heatmap. Server-only (exclude=True):
+    # not in the API response, the OpenAPI types or the JSON report.
+    grid: SuspicionGrid | None = Field(default=None, exclude=True)
 
 
 def _preview_data_url(error_rgb: np.ndarray, max_error: float) -> str:
@@ -100,16 +113,17 @@ def _preview_data_url(error_rgb: np.ndarray, max_error: float) -> str:
     return webp_data_url(picture)
 
 
-def _find_hotspots(error: np.ndarray) -> tuple[list[Hotspot], float]:
+def _find_hotspots(error: np.ndarray) -> tuple[list[Hotspot], float, SuspicionGrid | None]:
     """Split the error map into a grid, find cells that stand out, and
-    return up to 3 separate hotspots plus the share of standing-out cells."""
+    return up to 3 separate hotspots, the share of standing-out cells and
+    the whole grid as 0-1 suspicion scores (None if the image is too small)."""
     height, width = error.shape
     # About 24 cells across the short side, as a multiple of 8 pixels
     # (JPEG works in 8x8 blocks, so cells line up with them).
     cell = max(8, (min(height, width) // 24) // 8 * 8)
     rows, cols = height // cell, width // cell
     if rows < 3 or cols < 3:
-        return [], 0.0  # too small to compare areas
+        return [], 0.0, None  # too small to compare areas
 
     # Average error of each cell: reshape into (rows, cell, cols, cell) blocks.
     cells = error[: rows * cell, : cols * cell].reshape(rows, cell, cols, cell).mean(axis=(1, 3))
@@ -123,6 +137,18 @@ def _find_hotspots(error: np.ndarray) -> tuple[list[Hotspot], float]:
         & (cells > HOTSPOT_MIN_LEVEL)
     )
     share = float(standing_out.mean())
+
+    # The heatmap grid: 0 at "somewhat raised" (AREA_SPREAD_LIMIT spreads)
+    # or below, rising in a straight line to 1 at "standing out"
+    # (HOTSPOT_SPREAD_LIMIT spreads). Cells that are not clearly above the
+    # typical level, or only tiny numbers, stay 0 like they do for hotspots.
+    ramp = (strength - AREA_SPREAD_LIMIT) / (HOTSPOT_SPREAD_LIMIT - AREA_SPREAD_LIMIT)
+    counts = (cells > typical * AREA_MIN_RATIO) & (cells > HOTSPOT_MIN_LEVEL)
+    grid = make_grid(
+        np.where(counts, ramp, 0.0),
+        covered_width=cols * cell / width,
+        covered_height=rows * cell / height,
+    )
 
     # Group cells into areas, so one pasted object gives ONE hotspot, not ten.
     # Two levels ("hysteresis"): an area must CONTAIN a standing-out cell, and
@@ -165,7 +191,7 @@ def _find_hotspots(error: np.ndarray) -> tuple[list[Hotspot], float]:
             y=round((centre_r + 0.5) * cell / height, 4),
             strength=round(float(weights.max()), 1),
         ))
-    return hotspots, share
+    return hotspots, share, grid
 
 
 def analyze_ela(data: bytes) -> ElaResult:
@@ -206,10 +232,12 @@ def analyze_ela(data: bytes) -> ElaResult:
     result.mean_error = round(float(error.mean()), 3)
     result.image = _preview_data_url(error_rgb, result.max_error)
 
-    hotspots, share = _find_hotspots(error)
+    hotspots, share, grid = _find_hotspots(error)
     widespread = share > WIDESPREAD_SHARE
     # A "hotspot" only means something when the rest of the image is calm.
+    # The same goes for the heatmap grid.
     result.hotspots = [] if widespread else hotspots
+    result.grid = None if widespread else grid
 
     # ---- Findings ----
     caveat = (

@@ -16,6 +16,9 @@
  *   On other pages (e.g. /privacy) the links go back to those sections of
  *   the home page ("/#about"), and are always shown.
  *
+ *   On the far right, always: a Settings (gear) button that opens "Your own
+ *   API keys" (SettingsPanel.tsx). A small teal dot shows when keys are saved.
+ *
  * WHY "use client":
  *   Knowing which section is on screen needs the browser (scroll position).
  *
@@ -27,6 +30,8 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import Logo from "@/components/layout/Logo";
+import SettingsPanel from "@/components/layout/SettingsPanel";
+import { onKeysChange, savedProviders } from "@/lib/user-keys";
 import { useAnalysisStore } from "@/store/analysis-store";
 
 const LINKS = [
@@ -48,6 +53,15 @@ export default function Navbar() {
   const reset = useAnalysisStore((s) => s.reset);
   // "#about" on the home page; "/#about" from another page.
   const sectionHref = (id: string) => (onHomePage ? `#${id}` : `/#${id}`);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // How many own keys are saved (read after the page loads: storage is
+  // browser-only), kept up to date when they change.
+  const [keyCount, setKeyCount] = useState(0);
+  useEffect(() => {
+    const update = () => setKeyCount(savedProviders().length);
+    update();
+    return onKeysChange(update);
+  }, []);
 
   useEffect(() => {
     // On every scroll, work out which section the reader is in:
@@ -88,6 +102,7 @@ export default function Navbar() {
           <Logo />
         </a>
 
+        <div className="flex h-full items-center gap-2 sm:gap-5">
         {!onHomeScreen ? (
           <button
             type="button"
@@ -144,7 +159,23 @@ export default function Navbar() {
           })}
         </ul>
         )}
+
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          aria-label={keyCount ? `Settings: your own API keys (${keyCount} saved)` : "Settings: your own API keys"}
+          title="Your own API keys"
+          className="relative grid h-9 w-9 shrink-0 place-items-center rounded-md border border-line text-muted transition-colors hover:border-iris hover:text-iris"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+          {keyCount > 0 && <span aria-hidden className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-paper bg-iris" />}
+        </button>
+        </div>
       </nav>
+      <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </header>
   );
 }

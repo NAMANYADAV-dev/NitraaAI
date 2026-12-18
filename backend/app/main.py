@@ -25,12 +25,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image
 
-from app.api.routes import analyze, compare, place_guess, place_photos, place_summary, virustotal
+from app.api.routes import analyze, compare, keys, place_guess, place_photos, place_summary, virustotal
 from app.core.client_ip import client_key
 from app.core.config import get_settings
 from app.core.errors import SafeErrorMiddleware, validation_error_handler
 from app.core.origin_guard import OriginGuardMiddleware
 from app.core.rate_limit import RateLimiter, RateLimitMiddleware
+from app.core.user_keys import UserKeyMiddleware
 
 settings = get_settings()
 
@@ -83,6 +84,15 @@ app.state.limiter = limiter
 app.add_middleware(RateLimitMiddleware, limiter=limiter)
 
 # ---------------------------------------------------------------------------
+# 1b. Visitor's own API keys  (core/user_keys.py, "bring your own key")
+# ---------------------------------------------------------------------------
+# Reads X-OpenAI-Key / X-Gemini-Key / X-VirusTotal-Key, keeps them for this
+# one request only and removes the headers, so nothing else (logs included)
+# ever sees them. Added after rate limiting, so it wraps it: the key headers
+# are gone before the rate limiter or any route runs.
+app.add_middleware(UserKeyMiddleware)
+
+# ---------------------------------------------------------------------------
 # 1. CORS  (Cross-Origin Resource Sharing)
 # ---------------------------------------------------------------------------
 # The browser blocks a website from calling another website's API unless that
@@ -94,7 +104,9 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.origins_list,
     allow_methods=["GET", "POST"],    # we never need PUT/DELETE here
-    allow_headers=["Content-Type"],   # all our website sends (API keys stay on the server)
+    # Content-Type, plus a visitor's OWN keys (Settings panel); the site's
+    # keys stay on the server.
+    allow_headers=["Content-Type", "X-OpenAI-Key", "X-Gemini-Key", "X-VirusTotal-Key"],
     expose_headers=["Retry-After"],   # lets the website read "try again in N s"
     allow_credentials=False,          # no cookies or logins, so keep it off
     max_age=600,                      # browser may remember the answer 10 min
@@ -149,6 +161,8 @@ app.include_router(place_photos.router, prefix="/api")
 app.include_router(place_summary.router, prefix="/api")
 # "Check on VirusTotal" (only the SHA-256, only on the user's click): /api/virustotal
 app.include_router(virustotal.router, prefix="/api")
+# "Test key" in the Settings panel (only the visitor's OWN key is tested): /api/keys/test
+app.include_router(keys.router, prefix="/api")
 
 
 @app.get("/health", tags=["system"])  # not rate-limited (core/rate_limit.py FREE_PATHS)
