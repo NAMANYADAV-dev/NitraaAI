@@ -11,6 +11,7 @@
  *       AnalysisResult <->  backend/app/schemas/analysis.py  (AnalysisResult)
  *       SectionScore   <->  backend/app/services/sections.py (SectionScore)
  *       ScoreBreakdown <->  backend/app/services/combiner.py (CombinedScore)
+ *       HeatmapResult  <->  backend/app/services/forensics/heatmap.py (HeatmapResult)
  *
  * WHY IT IS USEFUL:
  *   Types exist only while we write code (they vanish in the browser).
@@ -482,6 +483,48 @@ export interface JpegGhostResult {
   /** The quality the ghost map was made at. */
   map_quality: number | null;
   findings: Finding[];
+}
+
+/** One suspicious area on the forensic heatmap. All positions and sizes
+ *  are 0 to 1 of the upright photo. */
+export interface HeatmapRegion {
+  /** Centre. */
+  x: number;
+  y: number;
+  /** Bounding box. */
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  /** Share of the photo it covers. */
+  area_share: number;
+  /** Hottest heatmap value inside, 0-1. */
+  peak: number;
+  /** Tools pointing at it: "ela", "noise", "copy-move", "jpeg-ghost". */
+  tools: string[];
+  /** tools.length: 2 or more means the tools agree on this spot. */
+  agreeing: number;
+}
+
+/** Phase 7 forensic heatmap <-> backend/app/services/forensics/heatmap.py.
+ *  ELA, noise, copy-move and JPEG ghost laid on top of each other. Makes no
+ *  findings of its own. */
+export interface HeatmapResult {
+  /** false when no tool could give a grid. */
+  applicable: boolean;
+  /** Tools that gave a grid / tools that could not judge this photo. */
+  tools_used: string[];
+  tools_missing: string[];
+  /** Size of the common grid (96 cells on the long side). */
+  rows: number | null;
+  cols: number | null;
+  /** Share of the photo that is "hot" (0.5 or more). */
+  hot_share: number | null;
+  /** At most 5, agreeing regions first. */
+  regions: HeatmapRegion[];
+  /** Overlay, "data:image/webp;base64,..." WITH transparency: clear where
+   *  calm, yellow -> red where suspicious. Lay it over the photo. */
+  image: string | null;
 }
 
 /** How combed one colour's histogram is (histogram.py). */
@@ -1243,6 +1286,8 @@ export interface AnalysisResult {
   noise: NoiseResult | null;
   copy_move: CopyMoveResult | null;
   jpeg_ghost: JpegGhostResult | null;
+  /** Phase 7 forensic heatmap. Optional: older servers lack it. */
+  heatmap?: HeatmapResult | null;
   histogram: HistogramResult | null;
   luminance_gradient: LuminanceGradientResult | null;
   pca: PcaResult | null;
@@ -1311,6 +1356,12 @@ export interface ScoreBreakdown {
   agreement: number;
   confidence: number;
   confidence_level: ConfidenceLevel;
+  /** Points added because 2+ tools with findings agree on one spot of the
+   *  picture (forensic heatmap). 0 = none. Optional: older servers lack it. */
+  region_boost?: number;
+  /** Why, in plain words, e.g. "JPEG ghost and noise point at the same area
+   *  of the picture". */
+  region_boost_note?: string | null;
 }
 
 /** Error body FastAPI sends for 400 / 413 / 415 / 429 responses. */

@@ -61,6 +61,7 @@ from app.services.device.vuln_explain import VulnExplanation, explain_vulnerabil
 from app.services.forensics.copy_move import analyze_copy_move
 from app.services.forensics.digest import analyze_digest
 from app.services.forensics.ela import analyze_ela
+from app.services.forensics.heatmap import build_heatmap
 from app.services.forensics.hidden_pixels import analyze_hidden_pixels
 from app.services.forensics.histogram import analyze_histogram
 from app.services.forensics.jpeg_ghost import analyze_jpeg_ghost
@@ -175,7 +176,20 @@ async def _run_tools(data: bytes, file_info: FileInfo) -> AnalysisResult:
     # every tool's findings are in. Cheap (no image work), so no thread.
     # The score engine first (section scores + confidence), then the verdict
     # rules on top of it. `ran` tells the engine which tools ran, for coverage.
-    combined = combine(result.findings, ran=tools_that_ran(result))
+    # Phase 7: the forensic heatmap lays the four map tools on top of each
+    # other; its regions (spots where 2+ tools agree) feed the engine's
+    # same-region boost. Pure NumPy on small grids: milliseconds, no thread.
+    heatmap = build_heatmap(
+        {
+            "ela": result.ela.grid if result.ela else None,
+            "noise": result.noise.grid if result.noise else None,
+            "copy-move": result.copy_move.grid if result.copy_move else None,
+            "jpeg-ghost": result.jpeg_ghost.grid if result.jpeg_ghost else None,
+        },
+        _upright_size(result),
+    )
+    result.heatmap = heatmap
+    combined = combine(result.findings, ran=tools_that_ran(result), regions=heatmap.regions)
     score = score_findings(result.findings, combined)
     result.score_breakdown = combined
     result.risk_score = score.risk_score
@@ -183,6 +197,15 @@ async def _run_tools(data: bytes, file_info: FileInfo) -> AnalysisResult:
     result.verdict_summary = score.summary
     result.verdict_reasons = score.reasons
     return result
+
+
+def _upright_size(result: AnalysisResult) -> tuple[int, int]:
+    """The photo's upright (width, height) as the map tools saw it; only the
+    shape matters to the heatmap. (0, 0) when no map tool could read it."""
+    for tool in (result.ela, result.noise, result.copy_move):
+        if tool is not None and tool.analysed_width and tool.analysed_height:
+            return tool.analysed_width, tool.analysed_height
+    return 0, 0
 
 
 # AnalysisResult field -> the tool name its findings carry. A field that is

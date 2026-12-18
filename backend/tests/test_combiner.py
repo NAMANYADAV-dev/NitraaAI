@@ -171,9 +171,57 @@ def test_unknown_coverage_is_left_out():
 
 
 # ---------------------------------------------------------------------- hooks --
-def test_region_boost_adds_nothing_yet():
-    sections = combine([f("ela", HIGH), f("copy-move", HIGH)]).sections
-    assert combiner.region_boost(sections) == 0.0
+def region(tools: list[str], peak: float = 1.0):
+    from app.services.forensics.heatmap import HeatmapRegion
+    return HeatmapRegion(x=0.5, y=0.5, left=0.4, top=0.4, width=0.2, height=0.2,
+                         area_share=0.04, peak=peak, tools=tools, agreeing=len(tools))
+
+
+def test_no_regions_no_boost():
+    findings = [f("ela", LOW), f("noise", LOW)]
+    assert combiner.region_boost(findings) == (0.0, None)
+    assert combine(findings).region_boost == 0.0
+    assert combine(findings).points == pytest.approx(today_points(findings))   # exactly as before
+
+
+def test_two_tools_with_findings_on_one_spot_get_a_boost():
+    findings = [f("ela", LOW), f("noise", LOW)]
+    plain = combine(findings)
+    boosted = combine(findings, regions=[region(["ela", "noise"])])
+    assert boosted.region_boost == combiner.BOOST_PER_TOOL
+    assert boosted.points == pytest.approx(plain.points + combiner.BOOST_PER_TOOL)
+    assert boosted.region_boost_note == "ELA and noise point at the same area of the picture"
+
+
+def test_a_spot_without_findings_behind_it_adds_nothing():
+    """Grids can agree where no tool made a finding: that alone never scores."""
+    findings = [f("ela", LOW), f("noise", INFO)]         # noise has no evidence
+    assert combine(findings, regions=[region(["ela", "noise"])]).region_boost == 0.0
+    assert combine([], regions=[region(["ela", "noise", "jpeg-ghost"])]).region_boost == 0.0
+
+
+def test_boost_grows_with_tools_and_peak_and_is_capped():
+    findings = [f("ela", LOW), f("noise", LOW), f("jpeg-ghost", MEDIUM), f("copy-move", HIGH)]
+    assert combiner.region_boost(findings, [region(["ela", "noise"], peak=0.5)])[0] == pytest.approx(5.0)
+    assert combiner.region_boost(findings, [region(["ela", "noise", "jpeg-ghost"])])[0] == pytest.approx(20.0)
+    four = combiner.region_boost(findings, [region(["ela", "noise", "jpeg-ghost", "copy-move"])])[0]
+    assert four == combiner.MAX_BOOST                    # 30 capped to 20
+    two_regions = [region(["ela", "noise"]), region(["noise", "jpeg-ghost"])]
+    points, note = combiner.region_boost(findings, two_regions)
+    assert points == pytest.approx(15.0)                 # 10 + 10 x 0.5
+    assert note.endswith("(and 1 more area)")
+
+
+def test_boost_can_make_suspicious_but_never_manipulated():
+    """Two LOW hints on the same spot: authentic -> suspicious. Still no
+    'manipulated': that needs scoring.py's rules (HIGH, or MEDIUM x2)."""
+    findings = [f("ela", LOW), f("noise", LOW)]
+    assert scoring.score_findings(findings, combine(findings)).verdict.value == "authentic"
+    boosted = scoring.score_findings(findings, combine(findings, regions=[region(["ela", "noise"])]))
+    assert boosted.verdict.value == "suspicious"
+    many = [f("ela", LOW), f("noise", LOW), f("jpeg-ghost", LOW), f("copy-move", LOW)]
+    biggest = combine(many, regions=[region(["ela", "noise", "jpeg-ghost", "copy-move"])])
+    assert scoring.score_findings(many, biggest).verdict.value == "suspicious"
 
 
 def test_high_needs_reliability_of_about_0_61():
