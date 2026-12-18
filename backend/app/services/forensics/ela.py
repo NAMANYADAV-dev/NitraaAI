@@ -38,8 +38,11 @@ SUSPICION GRID (Phase 7, forensic heatmap):
     Besides the 3 hotspots, the result also keeps the WHOLE grid of cells
     as a 0-1 "how much does this cell stand out" map (`grid`), for the
     heatmap. A cell scores 0 up to "somewhat raised" (the area rule below)
-    and climbs to 1 at "standing out" (the hotspot rule). Cells that fail
-    the ratio / minimum-level checks stay 0. No grid when the whole image
+    and climbs to 1 at "standing out" (the hotspot rule). Both parts of
+    the rule ramp: spreads above typical (3 -> 6) AND times the typical
+    level (1.5x -> 2x); the lower of the two counts, so a cell reaches 1
+    only when it meets the whole hotspot rule. Cells below the minimum
+    level stay 0. No grid when the whole image
     stands out (same reason the hotspots are dropped then). The grid is
     server-only: it is not sent to the browser.
 """
@@ -138,14 +141,16 @@ def _find_hotspots(error: np.ndarray) -> tuple[list[Hotspot], float, SuspicionGr
     )
     share = float(standing_out.mean())
 
-    # The heatmap grid: 0 at "somewhat raised" (AREA_SPREAD_LIMIT spreads)
-    # or below, rising in a straight line to 1 at "standing out"
-    # (HOTSPOT_SPREAD_LIMIT spreads). Cells that are not clearly above the
-    # typical level, or only tiny numbers, stay 0 like they do for hotspots.
-    ramp = (strength - AREA_SPREAD_LIMIT) / (HOTSPOT_SPREAD_LIMIT - AREA_SPREAD_LIMIT)
-    counts = (cells > typical * AREA_MIN_RATIO) & (cells > HOTSPOT_MIN_LEVEL)
+    # The heatmap grid: 0 at "somewhat raised" or below, rising in a
+    # straight line to 1 at "standing out". Two ramps, the lower counts:
+    # spreads above typical (AREA_ -> HOTSPOT_SPREAD_LIMIT) and times the
+    # typical level (AREA_ -> HOTSPOT_MIN_RATIO). Tiny numbers stay 0.
+    spread_ramp = (strength - AREA_SPREAD_LIMIT) / (HOTSPOT_SPREAD_LIMIT - AREA_SPREAD_LIMIT)
+    ratio = cells / max(typical, 1e-6)
+    ratio_ramp = (ratio - AREA_MIN_RATIO) / (HOTSPOT_MIN_RATIO - AREA_MIN_RATIO)
+    ramp = np.minimum(spread_ramp, ratio_ramp)       # 1 only when BOTH parts are met
     grid = make_grid(
-        np.where(counts, ramp, 0.0),
+        np.where(cells > HOTSPOT_MIN_LEVEL, ramp, 0.0),
         covered_width=cols * cell / width,
         covered_height=rows * cell / height,
     )

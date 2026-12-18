@@ -312,3 +312,13 @@ def test_ghost_grid_is_server_only():
 
 def analyze_jpeg_ghost_cached(first: int, last: int):
     return jg.analyze_jpeg_ghost(gh.save(gh.saved_at(gh.PHOTO, first), last))
+
+
+def test_ela_grid_reaches_1_only_where_the_hotspot_rule_is_met():
+    """Found in heatmap step 3: a cell 6+ spreads above typical but under
+    2x the typical level scored 1.0 with no ELA hotspot. Both parts of the
+    rule must be met now."""
+    data = gh.save(gh.paste(gh.saved_at(gh.PHOTO, 60), gh.OTHER), 90)
+    result = analyze_ela(data)
+    if not result.hotspots:
+        assert result.grid.as_array().max() < 1.0

@@ -8,8 +8,8 @@
  *
  *     Overview       the verdict and every finding
  *     Camera & file  Metadata, Device, Thumbnail, JPEG quality, Hashes
- *     Edits          ELA, Noise, Copy-move, JPEG ghosts, Gradient, PCA,
- *                    Histogram, Colours
+ *     Edits          Heatmap, ELA, Noise, Copy-move, JPEG ghosts, Gradient,
+ *                    PCA, Histogram, Colours
  *     Hidden data    Strings, Hidden pixels, Hidden bits
  *     Location       Location, Text, Web search
  *     Compare        compare with a second image
@@ -29,6 +29,7 @@ export type TabId =
   | "search"
   | "compare"
   | "thumbnail"
+  | "heatmap"
   | "ela"
   | "noise"
   | "copymove"
@@ -96,6 +97,20 @@ export const TABS: TabInfo[] = [
       r.thumbnail?.has_thumbnail
         ? null
         : "This file carries no preview picture in its EXIF. Many phones, apps and websites leave it out, so that alone is not suspicious.",
+  },
+  // Phase 7 forensic heatmap: four edit checks laid on top of each other.
+  // It makes no findings of its own ("heatmap" is a tool name no finding
+  // uses), so it never shows a count; its answer is in its panel.
+  {
+    id: "heatmap",
+    label: "Heatmap",
+    tool: "heatmap",
+    notApplicable: (r) =>
+      r.heatmap === undefined
+        ? "This server does not make a heatmap yet."
+        : r.heatmap?.applicable
+          ? null
+          : "None of the edit checks could read this image area by area.",
   },
   {
     id: "ela",
@@ -219,7 +234,8 @@ export const GROUPS: GroupInfo[] = [
     id: "edits",
     label: "Edits",
     question: "Was any part of the picture changed?",
-    tabs: ["ela", "noise", "copymove", "ghosts", "gradient", "pca", "histogram", "colours"],
+    // The heatmap first: it sums up the four checks after it.
+    tabs: ["heatmap", "ela", "noise", "copymove", "ghosts", "gradient", "pca", "histogram", "colours"],
   },
   {
     id: "hidden",

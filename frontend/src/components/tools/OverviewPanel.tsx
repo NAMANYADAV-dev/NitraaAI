@@ -4,8 +4,10 @@
  * WHAT IT DOES:
  *   1. What the verdict means, and which findings decided it.
  *   1b. The score by section, and how far to trust it (ScoreBreakdown).
- *   2. EVERY finding, numbered like the tags on the image. Click one to open
- *      the check that found it.
+ *   2. The real findings (low and up), numbered like the tags on the image;
+ *      the Info notes folded into one "N notes, nothing suspicious" line
+ *      (changed 2026-12-18: the full list was too long to read). Click one
+ *      to open the check that found it.
  *   3. One card per main tab (Camera & file, Edits, Hidden data, Location):
  *      its question, and one row per check with its most serious finding
  *      (or a calm one-line summary). Click a row to open that check.
@@ -140,6 +142,10 @@ interface OverviewPanelProps {
 }
 
 export default function OverviewPanel({ result, meaning, numberOf, onOpen, onFinding }: OverviewPanelProps) {
+  // Real findings open; Info notes folded (see the Findings section below).
+  const evidence = result.findings.filter((f) => f.severity !== "info");
+  const notes = result.findings.filter((f) => f.severity === "info");
+
   return (
     <ToolPanel title="Overview" intro={meaning}>
       {/* ---------- 1. What decided the verdict ---------- */}
@@ -158,12 +164,32 @@ export default function OverviewPanel({ result, meaning, numberOf, onOpen, onFin
       {result.score_breakdown && <ScoreBreakdown breakdown={result.score_breakdown} />}
 
       {/* ---------- 2. Every finding ---------- */}
-      <section aria-label="All findings" className="mt-8">
+      {/* Real findings (low and up) open; Info notes folded into one line:
+          they say "checked, nothing here" or "view ready", which most people
+          do not need. Numbers stay the same, so the tags on the image match.
+          The PDF / JSON report still lists every finding. */}
+      <section aria-label="Findings" className="mt-8">
         <h3 className="flex items-baseline justify-between pb-2 font-display text-lg font-bold">
-          All findings
-          <span className="text-sm font-normal text-muted">{result.findings.length}</span>
+          Findings
+          <span className="text-sm font-normal text-muted">{evidence.length}</span>
         </h3>
-        <FindingsList findings={result.findings} numberOf={numberOf} onSelect={onFinding} />
+        {evidence.length > 0 ? (
+          <FindingsList findings={evidence} numberOf={numberOf} onSelect={onFinding} />
+        ) : (
+          <p className="flex items-center gap-2 border-t border-line pt-4 text-sm font-semibold text-ok">
+            <span aria-hidden>✓</span> No warning signs found
+          </p>
+        )}
+        {notes.length > 0 && (
+          <details className="mt-2 border-t border-line pt-3 text-sm">
+            <summary className="cursor-pointer select-none font-semibold text-muted hover:text-ink">
+              {notes.length} {notes.length === 1 ? "note" : "notes"}, nothing suspicious
+            </summary>
+            <div className="mt-2">
+              <FindingsList compact findings={notes} numberOf={numberOf} onSelect={onFinding} />
+            </div>
+          </details>
+        )}
       </section>
 
       {/* ---------- 3. The checks, by main tab ---------- */}

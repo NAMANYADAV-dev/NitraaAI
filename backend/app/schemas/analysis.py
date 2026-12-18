@@ -37,6 +37,7 @@ from app.services.forensics.copy_move import CopyMoveResult
 from app.services.forensics.service_traces import ServiceTracesResult
 from app.services.forensics.digest import DigestResult
 from app.services.forensics.ela import ElaResult
+from app.services.forensics.heatmap import HeatmapResult
 from app.services.forensics.hidden_pixels import HiddenPixelsResult
 from app.services.forensics.histogram import HistogramResult
 from app.services.forensics.jpeg_ghost import JpegGhostResult
@@ -160,6 +161,12 @@ class AnalysisResult(BaseModel):
 
     # Phase 3: was some area saved at a different JPEG quality before?
     jpeg_ghost: JpegGhostResult | None = None
+
+    # Phase 7: the forensic heatmap. ELA, noise, copy-move and JPEG ghost
+    # laid on top of each other: one "suspicious areas" overlay (transparent
+    # WebP) and the regions where tools agree. Makes no findings of its own;
+    # its regions feed the score engine's same-region boost.
+    heatmap: HeatmapResult | None = None
 
     # Phase 3: the histograms, and was brightness/contrast stretched afterwards?
     histogram: HistogramResult | None = None

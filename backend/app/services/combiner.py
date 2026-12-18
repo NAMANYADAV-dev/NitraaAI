@@ -47,10 +47,33 @@ CONFIDENCE:
     needs reliability of at least 0.85^3 = 0.61. So JPEG quality 59 or
     lower, or a "Shared through ..." copy (0.6), shows Medium, not High.
 
-SAME-REGION BOOST (hook only):
-    When two edit tools point at the SAME spot of the picture, that should
-    count more than two tools pointing at different spots. That needs the
-    heatmap regions (Phase 7). Until then `region_boost` adds 0 points.
+SAME-REGION BOOST (Phase 7, from the forensic heatmap):
+    Two edit tools pointing at the SAME spot of the picture is stronger
+    evidence than two tools pointing at different spots: their false
+    alarms happen in different places, a pasted object fools them in the
+    same place. The heatmap (heatmap.py) marks those spots as regions with
+    the list of tools pointing there.
+
+    A region counts only when at least MIN_BOOST_TOOLS (2) of its tools
+    ALSO made an evidence finding (not INFO). So the boost only makes
+    existing evidence count more: a heatmap spot with no finding behind it
+    never adds points by itself.
+
+        boost of one region = BOOST_PER_TOOL x (tools with findings - 1)
+                              x the region's peak (0-1)
+    The strongest region counts fully, the next half, the next a quarter
+    (like several findings of one tool), and the total is capped at
+    MAX_BOOST (20 points = one MEDIUM finding).
+
+    What it can and cannot change: it raises the score, so it can move an
+    image from "authentic" into "suspicious" (score 25+) and move a score
+    higher inside its band. It can NEVER make "manipulated" or
+    "malicious": those come from scoring.py's rules (a HIGH edit finding,
+    MEDIUM evidence from two tools, hidden code), not from the score.
+
+    BOOST_PER_TOOL and MAX_BOOST are starting values, tuned on labelled
+    images together with the section weights (PLAN.md, score step 5).
+    No regions passed (old callers, tests) -> 0 points, exactly as before.
 """
 
 import math
@@ -60,6 +83,8 @@ from enum import Enum
 from pydantic import BaseModel, Field
 
 from app.schemas.finding import Finding
+from app.services.forensics.heatmap import HeatmapRegion
+from app.services.points import DECAY, is_evidence
 from app.services.sections import SectionScore, curve, score_sections
 
 # ------------------------------------------------------------- weights --
@@ -76,6 +101,14 @@ MIN_RELIABILITY = 0.3
 # ----------------------------------------------------------- agreement --
 FLAG = 25                # a section "flags" from this score (Suspicious band)
 LONE_FLAG_AGREEMENT = 0.6
+
+# ------------------------------------------------- same-region boost --
+MIN_BOOST_TOOLS = 2      # tools with findings that must point at one region
+BOOST_PER_TOOL = 10.0    # points per agreeing tool beyond the first, at peak 1.0
+MAX_BOOST = 20.0         # never more than one MEDIUM finding's worth
+
+# Plain names for the boost note.
+TOOL_NAMES = {"ela": "ELA", "noise": "noise", "copy-move": "copy-move", "jpeg-ghost": "JPEG ghost"}
 
 # ---------------------------------------------------------- confidence --
 HIGH = 0.85
@@ -103,6 +136,10 @@ class CombinedScore(BaseModel):
     agreement: float = Field(ge=0, le=1)
     confidence: float = Field(ge=0, le=1)
     confidence_level: Confidence
+    # Same-region boost: points added because tools agree on one spot (0 = none).
+    region_boost: float = Field(default=0.0, ge=0)
+    # Why, in plain words, e.g. "ELA and JPEG ghost point at the same area".
+    region_boost_note: str | None = None
 
 
 # ------------------------------------------------------------- pieces --
@@ -168,12 +205,25 @@ def agreement(sections: list[SectionScore]) -> float:
     return LONE_FLAG_AGREEMENT if flagged == 1 else 1.0
 
 
-def region_boost(sections: list[SectionScore], regions: object | None = None) -> float:
-    """HOOK: extra points when edit tools agree on the same spot.
-
-    Needs heatmap regions (Phase 7); adds nothing until then.
-    """
-    return 0.0
+def region_boost(findings: list[Finding], regions: list[HeatmapRegion] | None = None) -> tuple[float, str | None]:
+    """Extra points when edit tools with evidence agree on the same spot
+    (see SAME-REGION BOOST above). Returns (points, plain-words note)."""
+    if not regions:
+        return 0.0, None
+    with_evidence = {f.tool for f in findings if is_evidence(f)}
+    boosts: list[tuple[float, list[str]]] = []
+    for region in regions:
+        backed = [t for t in region.tools if t in with_evidence]
+        if len(backed) >= MIN_BOOST_TOOLS:
+            boosts.append((BOOST_PER_TOOL * (len(backed) - 1) * region.peak, backed))
+    if not boosts:
+        return 0.0, None
+    boosts.sort(key=lambda b: b[0], reverse=True)
+    points = min(MAX_BOOST, sum(value * DECAY**rank for rank, (value, _) in enumerate(boosts)))
+    names = [TOOL_NAMES.get(t, t) for t in boosts[0][1]]
+    joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    more = f" (and {len(boosts) - 1} more area{'s' if len(boosts) > 2 else ''})" if len(boosts) > 1 else ""
+    return round(points, 3), f"{joined} point at the same area of the picture{more}"
 
 
 def confidence(*factors: float | None) -> tuple[float, Confidence]:
@@ -193,16 +243,20 @@ def combine(
     findings: list[Finding],
     ran: Iterable[str] | None = None,
     weights: dict[str, float] | None = None,
+    regions: list[HeatmapRegion] | None = None,
 ) -> CombinedScore:
     """Layer 2: sections -> one weighted score, reliability and confidence.
 
     `ran`: names of the tools that ran (for coverage); leave out if unknown.
     `weights`: section id -> weight; any section not named gets 1.0.
+    `regions`: the forensic heatmap's regions, for the same-region boost;
+    leave out for no boost.
     """
     sections = score_sections(findings, ran)
     used = {s.id: (weights or {}).get(s.id, DEFAULT_WEIGHT) for s in sections}
 
-    points = sum(used[s.id] * s.points for s in sections) + region_boost(sections)
+    boost, boost_note = region_boost(findings, regions)
+    points = sum(used[s.id] * s.points for s in sections) + boost
     rel, notes = reliability(findings)
     cov = coverage(sections)
     agree = agreement(sections)
@@ -219,4 +273,6 @@ def combine(
         agreement=agree,
         confidence=conf,
         confidence_level=level,
+        region_boost=boost,
+        region_boost_note=boost_note,
     )
