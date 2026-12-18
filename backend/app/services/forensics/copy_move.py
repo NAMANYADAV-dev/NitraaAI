@@ -57,6 +57,21 @@ LIMITS:
     Very small copies (under about 32 x 32 px once the photo is shrunk to
     640 px, i.e. about 5 % of its side), and copies saved
     again at low JPEG quality more than once, can be missed.
+
+SUSPICION GRID (Phase 7, forensic heatmap):
+    The result also keeps a 0-1 grid (`grid`) for the heatmap. Unlike ELA
+    and noise, copy-move has no "somewhat raised": a block either has an
+    exact twin or it does not. So the grid is made of 8 x 8 px cells (at
+    the 640 px analysis size) and each cell's value is the SHARE of it
+    covered by a copy: 1 inside a copy, 0 elsewhere, in between only on
+    a copy's border. BOTH copies light up, since we cannot tell which
+    one is the original.
+    Twins in a drawn graphic (repeated letters, icons) are left OUT of the
+    grid: they are normal by design, and would light up every sign and
+    screenshot. Their LOW finding still tells the user.
+    When the check ran and found nothing, the grid is all 0 ("looked,
+    nothing here"); when it could not run, there is no grid. Server-only:
+    not sent to the browser.
 """
 
 import io
@@ -67,6 +82,7 @@ from pydantic import BaseModel, Field
 
 from app.core.data_url import MAP_MAX_SIDE, webp_data_url
 from app.schemas.finding import Finding, Severity
+from app.services.forensics.suspicion_grid import SuspicionGrid, make_grid
 
 TOOL = "copy-move"
 
@@ -88,6 +104,7 @@ MAX_SHIFTS_CHECKED = 20 # only the strongest shifts are looked at (patterns make
 GRAPHIC_RANGE = 2       # a pixel whose 3 x 3 neighbourhood varies this little is "perfectly flat"
 GRAPHIC_SHARE = 0.3     # twins whose area is more flat than this: a drawn graphic (LOW)
 PREVIEW_MAX_SIDE = MAP_MAX_SIDE
+GRID_CELL = 8           # heatmap grid: cell size at analysis size (640 px -> 80 cells)
 
 
 class ClonePair(BaseModel):
@@ -117,6 +134,9 @@ class CopyMoveResult(BaseModel):
     # Picture with both copies coloured in, "data:image/webp;base64,...".
     image: str | None = None
     findings: list[Finding] = Field(default_factory=list)
+    # Cell-by-cell 0-1 map for the forensic heatmap. Server-only (exclude=True):
+    # not in the API response, the OpenAPI types or the JSON report.
+    grid: SuspicionGrid | None = Field(default=None, exclude=True)
 
 
 # ---------------------------------------------------------------------------
@@ -229,6 +249,14 @@ def _flat_map(grey: np.ndarray) -> np.ndarray:
     return (window.max(axis=0) - window.min(axis=0)) <= GRAPHIC_RANGE
 
 
+def _grid(copies: np.ndarray) -> SuspicionGrid:
+    """Heatmap grid: share of each GRID_CELL x GRID_CELL cell covered by a copy."""
+    h, w = copies.shape
+    rows, cols = h // GRID_CELL, w // GRID_CELL
+    share = copies[: rows * GRID_CELL, : cols * GRID_CELL].reshape(rows, GRID_CELL, cols, GRID_CELL).mean(axis=(1, 3))
+    return make_grid(share, covered_width=cols * GRID_CELL / w, covered_height=rows * GRID_CELL / h)
+
+
 def _preview(grey: np.ndarray, regions: list[tuple[np.ndarray, np.ndarray]]) -> str:
     """Faded grey photo with copy A in saffron and copy B in teal."""
     base = (grey * 0.55 + 255 * 0.3).clip(0, 255)
@@ -282,6 +310,7 @@ def analyze_copy_move(data: bytes) -> CopyMoveResult:
     )
 
     clones: list[tuple[ClonePair, np.ndarray, np.ndarray]] = []
+    copies_mask = np.zeros((h, w), dtype=bool)   # both copies of every real (non-graphic) clone
     flat_map: np.ndarray | None = None      # made only when a twin is found
     if len(shifts):
         _, first, counts = np.unique(_shift_code(shifts, w), return_index=True, return_counts=True)
@@ -331,6 +360,8 @@ def analyze_copy_move(data: bytes) -> CopyMoveResult:
             if flat_map is None:
                 flat_map = _flat_map(grey)          # the unblurred grey: blur would hide grain
             flat_share = float(flat_map[both_copies].mean())
+            if flat_share <= GRAPHIC_SHARE:      # drawn-graphic twins stay off the heatmap
+                copies_mask |= both_copies
             clones.append((
                 ClonePair(
                     a_x=round(float(a_centre[1] / w), 4), a_y=round(float(a_centre[0] / h), 4),
@@ -348,6 +379,7 @@ def analyze_copy_move(data: bytes) -> CopyMoveResult:
                 break
 
     result.clones = [c for c, _, _ in clones]
+    result.grid = _grid(copies_mask)
     if clones:
         result.image = _preview(grey, [(a, b) for _, a, b in clones])
 

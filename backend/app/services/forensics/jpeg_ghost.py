@@ -53,6 +53,26 @@ HONEST LIMITS (also told to the user):
     - A pasted piece is only seen if it sits on the same 8 x 8 grid as when
       it was first saved. Pieces moved by a few pixels lose their ghost.
     - Very small areas (under about 1 % of the photo) are not reported.
+
+SUSPICION GRID (Phase 7, forensic heatmap):
+    The result also keeps a 0-1 grid (`grid`) of the 16 x 16 squares for
+    the heatmap, using the same two cases as step 5:
+        - the photo has one common ghost: a square scores 0 while its dip
+          at that quality is still clear (GHOST_DIP, 20 %), and climbs to 1
+          as the dip fades to NO_GHOST_DIP (5 %), where it is "clearly
+          missing" (the area rule);
+        - no common ghost: a square scores 0 up to a 5 % dip at any quality
+          and climbs to 1 at a real ghost (20 %).
+    Flat squares stay 0 (they carry no readable ghost). Only squares that
+    belong to a REAL area keep their score: a flagged group that passes the
+    area rule (MIN_AREA_SHARE to MAX_AREA_SHARE), plus the raised squares
+    (score above 0) touching it, so its soft edge shows. Everything else
+    stays 0, just as it gives no finding: tiny clumps are speckle (a photo
+    saved twice shows a few dozen by chance), huge ones are "the photo".
+    The grid is turned upright like the markers, and when only a centre
+    crop was checked, `left` / `top` / `covered_*` place it on that crop.
+    No grid for non-JPEGs, too-low last quality or too-flat photos.
+    Server-only: not sent to the browser.
 """
 
 import io
@@ -65,6 +85,7 @@ from app.core.data_url import MAP_MAX_SIDE, webp_data_url
 from app.schemas.finding import Finding, Severity
 from app.services.forensics.jpeg_quality import analyze_jpeg_quality
 from app.services.forensics.noise import _group_areas
+from app.services.forensics.suspicion_grid import SuspicionGrid, make_grid
 
 TOOL = "jpeg-ghost"
 
@@ -124,6 +145,9 @@ class JpegGhostResult(BaseModel):
     image: str | None = None
     map_quality: int | None = None
     findings: list[Finding] = Field(default_factory=list)
+    # Square-by-square 0-1 map for the forensic heatmap. Server-only (exclude=True):
+    # not in the API response, the OpenAPI types or the JSON report.
+    grid: SuspicionGrid | None = Field(default=None, exclude=True)
 
 
 # ---------------------------------------------------------------------------
@@ -165,6 +189,36 @@ def _upright(mask: np.ndarray, orientation: int) -> np.ndarray:
         return mask
     picture = Image.fromarray(mask).transpose(ORIENTATION[orientation])
     return np.asarray(picture)
+
+
+def _upright_scores(scores: np.ndarray, orientation: int) -> np.ndarray:
+    """Turn a stored-orientation score array upright (same turns as
+    ORIENTATION, done in NumPy so 0-1 decimals stay exact)."""
+    turns = {
+        2: np.fliplr,
+        3: lambda a: np.rot90(a, 2),
+        4: np.flipud,
+        5: lambda a: a.T,
+        6: lambda a: np.rot90(a, -1),   # Pillow's ROTATE_270 = a quarter turn clockwise
+        7: lambda a: np.rot90(a, 2).T,
+        8: lambda a: np.rot90(a, 1),
+    }
+    return turns[orientation](scores) if orientation in turns else scores
+
+
+def _grid(scores: np.ndarray, orientation: int, box: tuple[float, float, float, float]) -> SuspicionGrid:
+    """Heatmap grid from stored-orientation scores. `box` is the checked
+    area as (left, top, right, bottom), 0-1 of the stored photo; both the
+    scores and the box are turned upright."""
+    (x1, y1), (x2, y2) = (_upright_point(box[0], box[1], orientation), _upright_point(box[2], box[3], orientation))
+    left, top = min(x1, x2), min(y1, y2)
+    return make_grid(
+        _upright_scores(scores, orientation),
+        covered_width=abs(x2 - x1),
+        covered_height=abs(y2 - y1),
+        left=left,
+        top=top,
+    )
 
 
 def _preview(level: np.ndarray, orientation: int) -> str:
@@ -252,11 +306,32 @@ def analyze_jpeg_ghost(data: bytes) -> JpegGhostResult:
         around = depth[max(0, common - 1) : common + 2].max(axis=0)
         flagged = detailed & (around < NO_GHOST_DIP)
         map_index = common
+        # Heatmap: 0 while the dip is still clear, 1 once it is clearly missing.
+        scores = (GHOST_DIP - around) / (GHOST_DIP - NO_GHOST_DIP)
     else:
         flagged = has_ghost
         map_index = common if ghost_counts.any() else None
+        # Heatmap: 0 up to a faint dip, 1 at a real ghost.
+        scores = (depth.max(axis=0) - NO_GHOST_DIP) / (GHOST_DIP - NO_GHOST_DIP)
 
     rows, cols = flagged.shape
+    scores = np.where(detailed, np.clip(scores, 0.0, 1.0), 0.0)
+    # Two levels, like ELA's hotspots: real areas (same size rule as the
+    # findings) seed, and raised squares touching them join; the rest is 0.
+    real = np.zeros_like(flagged)
+    for area in _group_areas(flagged):
+        if MIN_AREA_SHARE <= len(area) / (rows * cols) <= MAX_AREA_SHARE:
+            r, c = zip(*area)
+            real[list(r), list(c)] = True
+    keep = np.zeros_like(flagged)
+    for group in _group_areas(scores > 0):
+        r, c = (list(v) for v in zip(*group))
+        if real[r, c].any():
+            keep[r, c] = True
+    scores = np.where(keep, scores, 0.0)
+    result.grid = _grid(
+        scores, orientation, (left / w, top / h, (left + cw) / w, (top + ch) / h)
+    )
     candidates = []
     for area in _group_areas(flagged):
         size = len(area) / (rows * cols)
